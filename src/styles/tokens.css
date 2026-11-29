@@ -1,0 +1,82 @@
+/* LabLedger design tokens: the single source of truth.
+ * Concept: a lab record book. Paper, ink, a fountain pen, a red grading pen
+ * and a highlighter. Every colour on screen comes from that desk. */
+:root {
+  /* === Paper === */
+  --paper: #f2e9d6; /* page background: aged notebook paper */
+  --paper-light: #faf5ea; /* cards: a fresh sheet laid on top */
+  --paper-deep: #e8dcc2; /* wells, table stripes, pressed states */
+  --rule: #d9c9a8; /* ruled lines, borders */
+  --rule-strong: #bfa97f;
+
+  /* === Ink === */
+  --ink: #1f1a14; /* primary text, doodle outlines (AA on all papers) */
+  --ink-2: #4b4236; /* secondary text, 8.3:1 on paper */
+  --ink-3: #75695a; /* tertiary/meta, 4.6:1 on paper */
+
+  /* === Desk accents === */
+  --pen-blue: #2a4778; /* fountain pen: primary actions, focus */
+  --pen-blue-deep: #1c3259;
+  --pen-red: #b23f2b; /* red grading pen: errors, poor marks */
+  --marker: #eec455; /* highlighter: emphasis, selection */
+  --moss: #4d7a45; /* good */
+  --amber: #c98a1f; /* average */
+
+  /* === Performance ramp (red → yellow → green) === */
+  --tier-poor: #c4472f;
+  --tier-low: #d9762f;
+  --tier-avg: #dca83a;
+  --tier-good: #8aa24a;
+  --tier-great: #4d7a45;
+  --grad-performance: linear-gradient(
+    90deg,
+    var(--tier-poor),
+    var(--tier-low) 25%,
+    var(--tier-avg) 50%,
+    var(--tier-good) 75%,
+    var(--tier-great)
+  );
+  --grad-sunrise: linear-gradient(135deg, #f6d98b 0%, #eeb86a 45%, #d9805a 100%);
+  --grad-ink: linear-gradient(135deg, #2a4778 0%, #3b2f5c 60%, #5a2f3d 100%);
+  --grad-paper: radial-gradient(120% 80% at 20% 0%, #fbf3df 0%, var(--paper) 55%, #eadcbf 100%);
+
+  /* === Depth: paper stacks, not glassy blur === */
+  --shadow-sheet: 0 1px 0 rgb(31 26 20 / 0.06), 0 2px 6px -2px rgb(31 26 20 / 0.12), 0 14px 30px -12px rgb(73 52 22 / 0.25);
+  --shadow-lift: 0 2px 0 rgb(31 26 20 / 0.08), 0 18px 40px -14px rgb(73 52 22 / 0.35);
+  --shadow-press: inset 0 2px 0 rgb(31 26 20 / 0.08);
+  --shadow-ink: 3px 3px 0 var(--ink); /* hand-drawn offset shadow for buttons */
+
+  /* === Motion === */
+  --duration-fast: 140ms;
+  --duration-base: 220ms;
+  --duration-slow: 360ms;
+  --duration-page: 720ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-expo: cubic-bezier(0.87, 0, 0.13, 1);
+
+  /* === Layout === */
+  --container: 72rem;
+  --space-section: clamp(2.5rem, 1.5rem + 4vw, 5rem);
+
+  /* === shadcn mapping === */
+  --radius: 0.75rem;
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--paper-light);
+  --card-foreground: var(--ink);
+  --popover: var(--paper-light);
+  --popover-foreground: var(--ink);
+  --primary: var(--pen-blue);
+  --primary-foreground: #fbf6ea;
+  --secondary: var(--paper-deep);
+  --secondary-foreground: var(--ink);
+  --muted: var(--paper-deep);
+  --muted-foreground: var(--ink-2);
+  --accent: color-mix(in oklab, var(--marker) 45%, var(--paper-light));
+  --accent-foreground: var(--ink);
+  --destructive: var(--pen-red);
+  --border: var(--rule);
+  --input: var(--rule-strong);
+  --ring: var(--pen-blue);
+}

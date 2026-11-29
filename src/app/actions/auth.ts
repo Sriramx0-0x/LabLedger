@@ -1,0 +1,44 @@
+"use server";
+import bcrypt from "bcryptjs";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { createSession, destroySession } from "@/lib/session";
+
+const LoginSchema = z.object({
+  role: z.enum(["TEACHER", "STUDENT"]),
+  loginId: z.string().trim().min(3, "Enter your ID"),
+  password: z.string().min(1, "Enter your password"),
+  next: z.string().optional(),
+});
+
+export type LoginState = { error?: string; field?: "loginId" | "password" } | undefined;
+
+export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
+  const parsed = LoginSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return { error: issue?.message ?? "Check your details", field: issue?.path[0] as "loginId" | "password" };
+  }
+  const { role, password, next } = parsed.data;
+  const loginId = role === "STUDENT" ? parsed.data.loginId.toUpperCase() : parsed.data.loginId.toLowerCase();
+
+  const user = await db.user.findUnique({ where: { loginId } });
+  // Same message for unknown user and wrong password (no account enumeration).
+  const ok = user && (await bcrypt.compare(password, user.passwordHash));
+  if (!user || !ok) return { error: "That ID and password don't match." };
+  if (user.role !== role && user.role !== "ADMIN") {
+    return {
+      error: role === "TEACHER" ? "This is a student account. Switch to “Student”." : "This is a teacher account. Switch to “Teacher”.",
+    };
+  }
+
+  await createSession({ userId: user.id, role: user.role, name: user.name });
+  const safeNext = next?.startsWith("/") && !next.startsWith("//") ? next : null;
+  redirect(safeNext ?? (user.role === "STUDENT" ? "/student" : "/teacher"));
+}
+
+export async function logout() {
+  await destroySession();
+  redirect("/login");
+}

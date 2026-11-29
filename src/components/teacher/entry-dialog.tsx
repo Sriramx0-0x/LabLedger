@@ -1,0 +1,94 @@
+"use client";
+/** Teacher edits one student's lab entry. Every change is written to the audit log. */
+import { Camera, Globe } from "@phosphor-icons/react";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect } from "react";
+import { toast } from "sonner";
+import { type EntryState, updateEntry } from "@/app/actions/teacher";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import type { LedgerCell, LedgerRow } from "@/lib/batch";
+import { MARK_FIELDS, MARK_LABELS } from "@/lib/marks";
+
+export function EntryDialog({
+  row,
+  lab,
+  cell,
+  maxMark,
+  onClose,
+}: {
+  row: LedgerRow;
+  lab: { id: string; labNumber: number };
+  cell?: LedgerCell;
+  maxMark: number;
+  onClose: () => void;
+}) {
+  const [state, action, pending] = useActionState<EntryState, FormData>(updateEntry, undefined);
+  const router = useRouter();
+
+  useEffect(() => {
+    if (state?.ok) {
+      toast.success(`Saved Lab ${lab.labNumber} for ${row.name.split(" ")[0]}`);
+      router.refresh();
+      onClose();
+    }
+  }, [state, lab.labNumber, row.name, router, onClose]);
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <p className="font-mono text-xs tracking-widest text-ink-3">{row.usn}</p>
+          <DialogTitle>
+            {row.name} · <span className="italic text-pen">Lab {lab.labNumber}</span>
+          </DialogTitle>
+          <DialogDescription>Each mark is out of {maxMark}. Leave a box blank if there's no mark yet.</DialogDescription>
+        </DialogHeader>
+        <form action={action} className="space-y-5" data-focus-zone>
+          <input type="hidden" name="sessionId" value={lab.id} />
+          <input type="hidden" name="studentId" value={row.id} />
+          <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-ink bg-paper p-3">
+            <input type="hidden" name="present" value="off" />
+            <input
+              type="checkbox"
+              name="present"
+              value="on"
+              defaultChecked={cell?.present ?? false}
+              className="size-5 accent-[var(--pen-blue)]"
+            />
+            <span className="font-semibold">Present for this lab</span>
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            {MARK_FIELDS.map((f) => {
+              const L = MARK_LABELS[f];
+              const Icon = L.source === "photo" ? Camera : Globe;
+              return (
+                <label key={f} className="block">
+                  <span className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-ink-2">
+                    <Icon weight="bold" /> {L.long}
+                  </span>
+                  <input
+                    name={f}
+                    inputMode="decimal"
+                    defaultValue={cell?.[f] ?? ""}
+                    pattern="[0-9]*[.]?[0-9]*"
+                    className="h-12 w-full rounded-xl border-2 border-ink bg-paper-light px-3 text-center font-display text-2xl font-semibold outline-none transition-shadow focus-visible:shadow-[3px_3px_0_var(--pen-blue)]"
+                  />
+                </label>
+              );
+            })}
+          </div>
+          {state?.error && <p className="font-hand text-xl text-redpen">{state.error}</p>}
+          <div className="flex gap-3">
+            <Button type="button" variant="outline" className="flex-1" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" className="flex-1" disabled={pending}>
+              {pending ? "Saving…" : "Save"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
