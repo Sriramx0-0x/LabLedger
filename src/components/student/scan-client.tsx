@@ -9,6 +9,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
+import { haptic } from "@/lib/device";
 import { cn } from "@/lib/utils";
 import { CameraCapture } from "./camera-capture";
 
@@ -60,8 +61,14 @@ export function ScanClient({
   }, [sessionId]);
 
   useEffect(() => {
-    if (locked) setCamera(null);
+    if (locked) {
+      setCamera(null);
+      haptic("warn");
+    }
   }, [locked]);
+
+  // attendance just marked: a confirming buzz (phones allow it because the student tapped to get here)
+  useEffect(() => haptic("success"), []);
 
   async function upload(kind: Kind, blob: Blob) {
     setCamera(null);
@@ -88,8 +95,10 @@ export function ScanClient({
               ? { status: "NEEDS_REVIEW", mark: null, reason: d.reason ?? null }
               : { status: "REJECTED", mark: null, reason: d.reason ?? d.error ?? "Try again." },
       }));
-      if (d.status === "ACCEPTED") navigator.vibrate?.([20, 40, 20]);
+      // a different buzz for each outcome, so you know without looking
+      haptic(d.status === "ACCEPTED" ? "success" : d.status === "NEEDS_REVIEW" ? "warn" : "error");
     } catch {
+      haptic("error");
       setSheets((s) => ({ ...s, [kind]: { status: "REJECTED", mark: null, reason: "No connection. Try again." } }));
     }
   }

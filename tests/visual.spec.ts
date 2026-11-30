@@ -68,6 +68,7 @@ test("login: wrong password shows an error", async ({ page }) => {
 });
 
 test("teacher: subject → year → section → class ledger", async ({ page }) => {
+  test.setTimeout(90_000); // five page loads; each compiles from cold on a fresh dev server
   await signIn(page, "teacher");
   await snap(page, "teacher-subjects");
   await page.goto("/teacher/bcs103");

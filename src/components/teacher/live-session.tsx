@@ -4,14 +4,17 @@
  * - QR rotates every WINDOW seconds (countdown ring shows when)
  * - polling = heartbeat; leaving this screen locks the lab for students in ~15 s
  * - live roster fills as students scan and their sheets are read
+ * - Screen Wake Lock keeps the display awake while the lab is open (it would
+ *   otherwise dim and sleep, and a sleeping screen ends the lab for students)
  */
-import { ArrowLeft, Camera, CheckCircle, CircleNotch, Eye, Stop, XCircle } from "@phosphor-icons/react";
+import { ArrowLeft, Camera, CheckCircle, CircleNotch, Eye, Lightbulb, Stop, XCircle } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useState } from "react";
 import { closeLab } from "@/app/actions/teacher";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useWakeLock } from "@/lib/device";
 import { cn } from "@/lib/utils";
 
 type SheetInfo = {
@@ -83,6 +86,7 @@ export function LiveSession({
   const toCheck = roster.filter((r) => r.record?.status === "NEEDS_REVIEW" || r.test?.status === "NEEDS_REVIEW").length;
   const [confirmEnd, setConfirmEnd] = useState(false);
   const url = live?.status === "OPEN" && origin ? `${origin}/scan/${id}?t=${live.token}` : "";
+  const awake = useWakeLock(live?.status === "OPEN");
 
   if (live?.status === "CLOSED") {
     return (
@@ -149,6 +153,11 @@ export function LiveSession({
         <p className="mt-8 font-mono text-sm text-ink-3">
           new code in {Math.ceil(remaining / 1000)}s · the lab stays open while this screen is open
         </p>
+        {awake === "on" && (
+          <p className="mt-1 flex items-center gap-1.5 text-xs text-moss">
+            <Lightbulb weight="fill" /> screen stays on while the lab is open
+          </p>
+        )}
 
         <div className="mt-6 flex gap-3">
           <Link href={back} className={buttonVariants({ variant: "outline" })}>

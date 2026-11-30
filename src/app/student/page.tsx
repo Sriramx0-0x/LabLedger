@@ -2,18 +2,21 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Reveal } from "@/components/motion/reveal";
 import { Spotlight } from "@/components/motion/spotlight";
-import { PageFrame } from "@/components/shell/page-frame";
+import { UserRibbon } from "@/components/shell/user-ribbon";
 import { AttendanceStrip } from "@/components/student/attendance-strip";
 import { CalendarLauncher } from "@/components/student/calendar/calendar-launcher";
+import { isoWeekday, parse } from "@/components/student/calendar/dates";
+import { Glance, type GlanceItem } from "@/components/student/glance";
 import { IdCard } from "@/components/student/id-card";
 import { LabTable } from "@/components/student/lab-table";
+import { LabTools } from "@/components/student/lab-tools";
 import { ProgressChart } from "@/components/student/progress-chart";
 import { ComponentBars } from "@/components/student/score-charts";
 import { SubjectSwitch } from "@/components/student/subject-switch";
-import { calendarFor } from "@/lib/calendar";
+import { type CalendarData, calendarFor } from "@/lib/calendar";
 import { STREAM_LABEL, YEAR_LABEL } from "@/lib/college";
 import { db } from "@/lib/db";
-import { type EntryLike, labScore, MARK_FIELDS, summarise } from "@/lib/marks";
+import { type EntryLike, fmt, labScore, MARK_FIELDS, summarise, TIER_COLOR, tierFor } from "@/lib/marks";
 import { requireRole } from "@/lib/session";
 
 export const metadata: Metadata = { title: "My lab book" };
@@ -78,69 +81,157 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   );
 
   const calendar = await calendarFor(student.id, student.batchId, section.year);
-  const group = `${STREAM_LABEL[section.stream]} ${section.name} · Batch ${student.batch.number}`;
-  const first = student.name.split(" ")[0];
+  // first name only, sized to fit its column so it never runs under the hanging card
+  const first = student.name.trim().split(/\s+/)[0] ?? student.name;
+  const nameSize = `min(clamp(3.4rem, 2.2rem + 4.6vw, 6.2rem), ${Math.floor(560 / Math.max(first.length + 1, 6))}px)`;
+  const live = mine.find((m) => m.live)?.labNumber ?? null;
+
+  /* ---------------- at a glance ---------------- */
+  const shown = classAvg.map((c) => c.avg).filter((v): v is number => v != null);
+  const classMean = shown.length ? shown.reduce((a, b) => a + b, 0) / shown.length : null;
+  const diff = summary.average != null && classMean != null ? summary.average - classMean : null;
+  const upcoming = nextLab(calendar);
+  const glance: GlanceItem[] = [
+    {
+      key: "avg",
+      label: "your average",
+      value: (
+        <>
+          {fmt(summary.average)}
+          <span className="text-base text-ink-3"> / {max}</span>
+        </>
+      ),
+      color: TIER_COLOR[tierFor(summary.average, max)],
+      note: summary.scores.length ? `across ${summary.scores.filter((s) => s.score != null).length} marked labs` : "no marks yet",
+    },
+    {
+      key: "class",
+      label: "vs your class",
+      value: diff == null ? "—" : Math.abs(diff) <= 0.15 ? "level" : `${Math.abs(diff).toFixed(1)}`,
+      icon: diff == null ? undefined : diff > 0.15 ? "up" : diff < -0.15 ? "down" : "level",
+      note:
+        diff == null
+          ? "shows up once a few labs are marked"
+          : Math.abs(diff) <= 0.15
+            ? `right on the class average (${fmt(classMean)})`
+            : `${diff > 0 ? "above" : "below"} the class average of ${fmt(classMean)}`,
+    },
+    {
+      key: "att",
+      label: "attendance",
+      value: `${summary.attendance.pct}%`,
+      color: summary.attendance.pct < 75 ? "var(--pen-red)" : "var(--moss)",
+      note: `${summary.attendance.attended} of ${summary.attendance.held} labs${summary.attendance.pct < 75 && summary.attendance.held ? " · below 75%" : ""}`,
+    },
+    live != null
+      ? { key: "next", label: "right now", value: `Lab ${live}`, icon: "live", note: "is on: scan the QR in class to check in" }
+      : upcoming
+        ? {
+            key: "next",
+            label: "next lab",
+            value: `Lab ${upcoming.labNumber}`,
+            icon: "lab",
+            note: `${upcoming.when} · ${upcoming.subject}`,
+          }
+        : { key: "next", label: "next lab", value: "—", note: "no more labs planned" },
+  ];
 
   return (
-    <PageFrame
-      session={session}
-      eyebrow={`hey ${first?.toLowerCase()}`}
-      title={
-        <>
-          Your <span className="italic text-pen">lab book</span>
-        </>
-      }
-      lead={`${group} · ${YEAR_LABEL(section.year)}`}
-      actions={
-        <>
-          {subjects.length > 1 && subject && (
-            <SubjectSwitch subjects={subjects.map((s) => ({ code: s.code, name: s.name }))} current={subject.code} />
-          )}
-          <CalendarLauncher data={calendar} />
-        </>
-      }
-    >
-      <Spotlight label="Your scores compared with the class average" className="mx-auto w-full max-w-5xl">
-        <ProgressChart
-          mine={summary.scores}
-          classAvg={classAvg}
-          maxMark={max}
-          yourAverage={summary.average}
-          subject={subject?.name ?? ""}
-        />
-      </Spotlight>
+    <>
+      <UserRibbon session={session} />
+      <main className="relative mx-auto flex min-h-dvh w-full max-w-[var(--container)] flex-col px-4 pb-20 sm:px-8">
+        {/* ---------- hero: greeting · the hanging card · at a glance ---------- */}
+        <section
+          aria-label="You"
+          className="grid items-center gap-x-10 gap-y-6 pt-20 lg:grid-cols-[minmax(0,1fr)_360px_minmax(0,1fr)] lg:pt-0"
+        >
+          <header className="text-center lg:pb-16 lg:text-left">
+            <h1 className="leading-[0.9]">
+              <span className="block -rotate-2 font-hand text-[clamp(2.6rem,1.8rem+2.6vw,4.2rem)] text-redpen">hey</span>
+              <span className="block break-words font-display font-semibold tracking-tight text-ink" style={{ fontSize: nameSize }}>
+                {first}
+                <span className="text-pen">.</span>
+              </span>
+            </h1>
+            <p className="mt-4 font-hand text-2xl leading-none text-ink-3">
+              this is your <span className="text-pen">lab book</span>
+            </p>
+            <p className="mt-2 text-sm text-ink-2">
+              {STREAM_LABEL[section.stream]} {section.name} · Batch {student.batch.number} · {YEAR_LABEL(section.year)}
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
+              <CalendarLauncher data={calendar} />
+              <LabTools
+                upcoming={upcoming ? { labNumber: upcoming.labNumber, subject: upcoming.subject, startsAt: upcoming.startsAt } : null}
+              />
+            </div>
+            {subjects.length > 1 && subject && (
+              <div className="mt-4 flex justify-center lg:justify-start">
+                <SubjectSwitch subjects={subjects.map((s) => ({ code: s.code, name: s.name }))} current={subject.code} />
+              </div>
+            )}
+          </header>
 
-      <section
-        aria-label="Your card and attendance"
-        className="mx-auto mt-16 grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]"
-      >
-        <IdCard
-          name={student.name}
-          usn={student.usn}
-          photoUrl={student.photoUrl}
-          programme={STREAM_LABEL[section.stream]}
-          section={section.name}
-          batch={student.batch.number}
-          year={YEAR_LABEL(section.year)}
-          subject={subject?.name ?? "No labs yet"}
-          summary={summary}
-          maxMark={max}
-          best={best}
-        />
-        <div className="space-y-6">
-          <AttendanceStrip
-            scores={summary.scores}
-            attendance={summary.attendance}
-            total={subject?.labCount ?? 12}
-            live={mine.find((m) => m.live)?.labNumber ?? null}
-          />
-          <ComponentBars components={components} maxMark={max} />
+          <div>
+            <IdCard
+              name={student.name}
+              usn={student.usn}
+              photoUrl={student.photoUrl}
+              programme={STREAM_LABEL[section.stream]}
+              section={section.name}
+              batch={student.batch.number}
+              year={YEAR_LABEL(section.year)}
+              subject={subject?.name ?? "No labs yet"}
+              summary={summary}
+              maxMark={max}
+              best={best}
+            />
+          </div>
+
+          <Glance items={glance} className="mx-auto w-full max-w-md grid-cols-2 lg:max-w-[260px] lg:grid-cols-1 lg:pb-10" />
+        </section>
+
+        {/* ---------- below the card: attendance, then how the marks add up ---------- */}
+        <div className="mt-14 space-y-8">
+          <div className="grid items-stretch gap-8 lg:grid-cols-2">
+            <AttendanceStrip scores={summary.scores} attendance={summary.attendance} total={subject?.labCount ?? 12} live={live} />
+            <ComponentBars components={components} maxMark={max} />
+          </div>
+
+          <Spotlight label="Your scores compared with the class average">
+            <ProgressChart
+              mine={summary.scores}
+              classAvg={classAvg}
+              maxMark={max}
+              yourAverage={summary.average}
+              subject={subject?.name ?? ""}
+            />
+          </Spotlight>
         </div>
-      </section>
 
-      <Reveal className="mx-auto mt-16 w-full max-w-5xl">
-        <LabTable rows={mine} maxMark={max} />
-      </Reveal>
-    </PageFrame>
+        <Reveal className="mt-16 w-full">
+          <LabTable rows={mine} maxMark={max} />
+        </Reveal>
+      </main>
+    </>
   );
+}
+
+/** The next planned lab across the batch's weekly slots (same rule as the calendar's planned labs). */
+function nextLab(cal: CalendarData) {
+  let best: { t: number; labNumber: number; subject: string; start: string } | null = null;
+  for (const s of cal.slots) {
+    if (s.nextLab > s.labCount) continue;
+    const ahead = (s.weekday - isoWeekday(cal.today) + 7) % 7 || 7;
+    const t = parse(cal.today).getTime() + ahead * 86_400_000;
+    if (!best || t < best.t || (t === best.t && s.start < best.start))
+      best = { t, labNumber: s.nextLab, subject: s.subject, start: s.start };
+  }
+  if (!best) return null;
+  const day = new Date(best.t).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const [h = 0, m = 0] = best.start.split(":").map(Number);
+  const time = `${((h + 11) % 12) + 1}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "am" : "pm"}`;
+  // slot times are college local time (IST)
+  const startsAt = `${new Date(best.t).toISOString().slice(0, 10)}T${best.start}:00+05:30`;
+  return { labNumber: best.labNumber, subject: best.subject, when: `${day}, ${time}`, startsAt };
 }

@@ -129,13 +129,16 @@ html:has([data-open][role="dialog"]) .doodle-plane {
   }
 }
 
-/* Spotlight: one section in focus, everything else steps back (see components/motion/spotlight.tsx). */
-main > * {
+/* Spotlight: one section in focus, everything else steps back (see components/motion/spotlight.tsx).
+ * Works at any depth: at each level from <main> down to the lit section, every sibling
+ * that neither is nor contains the section is blurred, so the section and the boxes
+ * that hold it stay sharp, and nothing is blurred twice. */
+:is(main, main :has([data-spotlight-target])) > * {
   transition:
     filter 420ms var(--ease-out),
     opacity 420ms var(--ease-out);
 }
-html[data-spotlight] main > :not([data-spotlight-target]) {
+html[data-spotlight] :is(main, main :has([data-spotlight-target])) > :not([data-spotlight-target], :has([data-spotlight-target])) {
   filter: blur(4px);
   opacity: 0.45;
 }

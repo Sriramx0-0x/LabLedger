@@ -9,7 +9,11 @@ export type Planned = { labNumber: number; subject: string; start: string; end: 
 
 export type DayInfo = { labs: CalendarLab[]; planned: Planned[]; notes: CalendarNote[] };
 
-/** One printed month sheet of the desk calendar. */
+/**
+ * One printed month sheet of the desk calendar.
+ * `printed` is the plate the 3D calendar photographs: no selection and no pins,
+ * because those are real objects on the 3D page.
+ */
 export function MonthPage({
   month,
   today,
@@ -17,6 +21,7 @@ export function MonthPage({
   selected,
   onSelect,
   compact,
+  printed = false,
 }: {
   month: string;
   today: string;
@@ -24,6 +29,7 @@ export function MonthPage({
   selected: string | null;
   onSelect: (key: string) => void;
   compact: boolean;
+  printed?: boolean;
 }) {
   const [y, m] = month.split("-").map(Number);
   const days = monthGrid(month);
@@ -75,11 +81,13 @@ export function MonthPage({
               role="gridcell"
               aria-selected={selected === d}
               aria-label={label}
+              data-date={d}
               onClick={() => onSelect(d)}
               className={cn(
                 "group relative flex flex-col items-start border-b border-r border-rule/80 p-1 text-left transition-colors duration-150 focus-visible:z-10 focus-visible:outline-offset-[-2px] sm:p-1.5",
-                inMonth ? "hover:bg-accent/50" : "text-ink-3/50",
-                selected === d && "bg-marker/45 hover:bg-marker/55",
+                !inMonth && "text-ink-3/50",
+                inMonth && !printed && "hover:bg-accent/50",
+                !printed && selected === d && "bg-marker/45 hover:bg-marker/55",
               )}
             >
               <span
@@ -112,7 +120,7 @@ export function MonthPage({
                   {compact ? `L${plan.labNumber}` : `L${plan.labNumber} · ${clock(plan.start)}`}
                 </span>
               )}
-              {inMonth && info.notes.length > 0 && (
+              {inMonth && !printed && info.notes.length > 0 && (
                 <span key={`${d}-${info.notes.length}`} className="absolute -top-1.5 right-0.5 z-[2]">
                   <Pin count={info.notes.length} className="relative" />
                 </span>
