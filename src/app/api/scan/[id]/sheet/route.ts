@@ -8,6 +8,7 @@ import { isLive } from "@/lib/qr-token";
 import { hit, RULES, waitText } from "@/lib/rate-limit";
 import { type DevHint, readSheet } from "@/lib/reader";
 import { studentForSession } from "@/lib/scan";
+import { cleanJpeg, readFormLimited, UploadError } from "@/lib/uploads";
 import { IdParams, parseOr400, SheetKind } from "@/lib/validation";
 
 export const maxDuration = 60;
@@ -40,7 +41,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
     );
 
-  const form = await req.formData();
+  let form: FormData;
+  try {
+    form = await readFormLimited(req, MAX_BYTES + 64 * 1024); // the photo + a little for the form fields
+  } catch (e) {
+    if (e instanceof UploadError) return NextResponse.json({ error: e.message }, { status: e.status });
+    throw e;
+  }
   const kindParsed = SheetKind.safeParse(form.get("kind"));
   const image = form.get("image");
   if (!kindParsed.success) return NextResponse.json({ error: "Unknown sheet type" }, { status: 400 });
@@ -53,12 +60,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (entry.sheets.some((s) => s.kind === kind && s.status === "NEEDS_REVIEW"))
     return NextResponse.json({ error: "Your teacher is already checking this sheet." }, { status: 409 });
 
-  const buf = Buffer.from(await image.arrayBuffer());
-  if (!(buf[0] === 0xff && buf[1] === 0xd8)) return NextResponse.json({ error: "Use the in-app camera." }, { status: 400 });
-
-  const hash = createHash("sha256").update(buf).digest("hex");
+  const original = Buffer.from(await image.arrayBuffer());
+  // The duplicate check uses the bytes the phone sent (same photo twice = same hash)...
+  const hash = createHash("sha256").update(original).digest("hex");
   if (await db.sheet.findUnique({ where: { imageHash: hash } }))
     return NextResponse.json({ error: "This exact photo was already submitted. Take a new one." }, { status: 409 });
+
+  // ...but what we STORE and READ is a clean re-encoded copy (decoded for real, no metadata).
+  let buf: Buffer;
+  try {
+    buf = (await cleanJpeg(original)).data;
+  } catch (e) {
+    if (e instanceof UploadError) return NextResponse.json({ error: e.message }, { status: e.status });
+    throw e;
+  }
 
   const dir = path.join(process.cwd(), "uploads", lab.id);
   await mkdir(dir, { recursive: true });

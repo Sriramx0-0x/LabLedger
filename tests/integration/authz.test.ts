@@ -491,3 +491,15 @@ describe("rate limits", () => {
     rateLimit.resetAll();
   });
 });
+
+describe("CSV export: formula injection", () => {
+  it("a cell starting with = is exported as text ('=...), so Excel won't run it", async () => {
+    asTeacher();
+    const lab = await db.labSession.findUniqueOrThrow({ where: { id: labId } });
+    await db.student.update({ where: { id: inBatch.id }, data: { name: '=HYPERLINK("https://evil.example","click")' } });
+    const res = await exportRoute.GET(new NextRequest(`https://localhost/api/export?subject=${subjectId}&batch=${lab.batchId}`));
+    const csv = await res.text();
+    expect(csv).toContain(`"'=HYPERLINK(""https://evil.example"",""click"")"`);
+    expect(csv).not.toMatch(/(^|,)=HYPERLINK/m);
+  });
+});

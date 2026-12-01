@@ -30,7 +30,8 @@ const nextConfig: NextConfig = {
   // the lab PC / phones open the dev server by LAN address
   allowedDevOrigins: ["10.20.190.163", "localhost"],
   experimental: {
-    serverActions: { bodySizeLimit: "8mb" },
+    // No server action takes a file (photos and CSVs go to /api routes with their own limits).
+    serverActions: { bodySizeLimit: "1mb" },
   },
   async headers() {
     return [

@@ -40,7 +40,9 @@ export async function GET(req: NextRequest) {
     return out;
   });
 
-  const csv = Papa.unparse(data);
+  // escapeFormulae: a cell starting with = + - @ would run as a FORMULA when the
+  // teacher opens the file in Excel (CSV injection); Papa prefixes it with ' instead.
+  const csv = Papa.unparse(data, { escapeFormulae: true });
   const name = `${subject.code}_${STREAM_LABEL[batch.section.stream].replace(/\W+/g, "")}-${batch.section.name}_B${batch.number}.csv`;
   return new NextResponse(csv, {
     headers: {

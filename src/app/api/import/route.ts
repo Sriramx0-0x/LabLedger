@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { MARK_FIELDS, type MarkField } from "@/lib/marks";
 import { hit, RULES, waitText } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request";
+import { checkCsvText, readFormLimited, UploadError } from "@/lib/uploads";
 import { Id, MarkText, parseOr400 } from "@/lib/validation";
 
 const Fields = z.object({ subject: Id, batch: Id });
@@ -37,7 +38,13 @@ export async function POST(req: Request) {
       { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
     );
 
-  const form = await req.formData();
+  let form: FormData;
+  try {
+    form = await readFormLimited(req, 2_100_000); // 2 MB CSV + form fields, counted as it streams in
+  } catch (e) {
+    if (e instanceof UploadError) return NextResponse.json({ error: e.message }, { status: e.status });
+    throw e;
+  }
   const file = form.get("file");
   const f = parseOr400(Fields, { subject: form.get("subject"), batch: form.get("batch") });
   if (f instanceof NextResponse) return f;
@@ -53,7 +60,14 @@ export async function POST(req: Request) {
   }
   const { teacher, subject } = ctx;
 
-  const parsed = Papa.parse<Record<string, string>>(await file.text(), { header: true, skipEmptyLines: true });
+  const text = await file.text();
+  try {
+    checkCsvText(text, 2000); // a class is ~70 rows; 2000 leaves room and stops absurd files
+  } catch (e) {
+    if (e instanceof UploadError) return NextResponse.json({ error: e.message }, { status: e.status });
+    throw e;
+  }
+  const parsed = Papa.parse<Record<string, string>>(text, { header: true, skipEmptyLines: true });
   if (parsed.errors.length) return NextResponse.json({ error: `CSV error on row ${parsed.errors[0]?.row}` }, { status: 400 });
 
   // "Lab 3 Record" → { lab: 3, field: "recordMark" }
