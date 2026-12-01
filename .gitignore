@@ -66,3 +66,6 @@ next-env.d.ts
 
 # Claude Code project skills: local only, never pushed
 /.claude/
+
+# database backups (encrypted, but still never in git)
+/backups/

@@ -1,0 +1,7 @@
+[Unit]
+Description=LabLedger encrypted database backup (dump, restore test, encrypt, off-site copy)
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/sriramx0_0x/Projects/elite-web-craft
+ExecStart=/usr/bin/bash /home/sriramx0_0x/Projects/elite-web-craft/scripts/backup.sh

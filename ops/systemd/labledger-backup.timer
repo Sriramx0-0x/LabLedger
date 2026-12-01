@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly LabLedger backup
+
+[Timer]
+# Sunday 02:00; if the machine was off then, run at the next boot/login (Persistent)
+OnCalendar=Sun *-*-* 02:00:00
+Persistent=true
+RandomizedDelaySec=15m
+
+[Install]
+WantedBy=timers.target
