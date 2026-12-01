@@ -3,16 +3,12 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+// Every action below starts with an authz helper (src/lib/authz.ts): it checks who
+// is signed in BEFORE any query about the request, then checks ownership.
+import { AuthzError, teacherLab, teacherLabStudent, teacherSheet, teacherSubjectBatch } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { MARK_FIELDS } from "@/lib/marks";
 import { safeLocalPath } from "@/lib/safe-redirect";
-import { batchForSubject, requireTeacher } from "@/lib/teacher";
-
-async function assertTeachesSubject(subjectId: string) {
-  const ctx = await requireTeacher();
-  if (ctx.session.role !== "ADMIN" && !ctx.subjects.some((s) => s.id === subjectId)) throw new Error("Not your subject");
-  return ctx;
-}
 
 const StartLab = z.object({
   subjectId: z.string(),
@@ -23,10 +19,8 @@ const StartLab = z.object({
 /** Opens (or re-opens) the session for one lab of one batch, then shows the QR screen. */
 export async function startLab(formData: FormData) {
   const { subjectId, batchId, labNumber } = StartLab.parse(Object.fromEntries(formData));
-  const { teacher } = await assertTeachesSubject(subjectId);
-  const subject = await db.subject.findUniqueOrThrow({ where: { id: subjectId } });
+  const { teacher, subject } = await teacherSubjectBatch(subjectId, batchId);
   if (labNumber > subject.labCount) throw new Error("Lab number out of range");
-  if (!(await batchForSubject(batchId, subject))) throw new Error("That batch doesn't take this subject");
 
   // One live lab per batch at a time.
   await db.labSession.updateMany({
@@ -59,17 +53,19 @@ export async function updateEntry(_prev: EntryState, formData: FormData): Promis
   const parsed = UpdateEntry.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Marks must be numbers." };
   const { sessionId, studentId, present, ...marks } = parsed.data;
-  const session = await db.labSession.findUniqueOrThrow({ where: { id: sessionId }, include: { subject: true } });
-  const { teacher } = await assertTeachesSubject(session.subjectId);
+  let ctx: Awaited<ReturnType<typeof teacherLabStudent>>;
+  try {
+    ctx = await teacherLabStudent(sessionId, studentId);
+  } catch (e) {
+    if (e instanceof AuthzError) return { error: e.message };
+    throw e;
+  }
+  const { teacher, lab: session } = ctx;
 
   for (const f of MARK_FIELDS) {
     const v = marks[f];
     if (v != null && v > session.subject.maxMark) return { error: `Marks are out of ${session.subject.maxMark}.` };
   }
-
-  // The studentId came from the browser: it must be a student of the batch this lab was held for.
-  const student = await db.student.findUnique({ where: { id: studentId }, select: { batchId: true } });
-  if (!student || student.batchId !== session.batchId) return { error: "That student isn't in this lab's batch." };
 
   const isPresent = present === "on";
   // One transaction: the mark change and its audit entries are saved together or not at all,
@@ -107,8 +103,7 @@ export async function updateEntry(_prev: EntryState, formData: FormData): Promis
 
 export async function closeLab(formData: FormData) {
   const id = String(formData.get("sessionId"));
-  const s = await db.labSession.findUniqueOrThrow({ where: { id } });
-  await assertTeachesSubject(s.subjectId);
+  await teacherLab(id);
   await db.labSession.update({ where: { id }, data: { status: "CLOSED", closedAt: new Date() } });
   redirect(safeLocalPath(formData.get("back"), "/teacher"));
 }
@@ -131,12 +126,14 @@ export async function reviewSheet(input: z.input<typeof Review>): Promise<Review
   const parsed = Review.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid review" };
   const { sheetId, action, mark, note } = parsed.data;
-  const sheet = await db.sheet.findUnique({
-    where: { id: sheetId },
-    include: { entry: { include: { session: { include: { subject: true } } } } },
-  });
-  if (!sheet) return { ok: false, error: "Sheet not found" };
-  const { teacher } = await assertTeachesSubject(sheet.entry.session.subjectId);
+  let ctx: Awaited<ReturnType<typeof teacherSheet>>;
+  try {
+    ctx = await teacherSheet(sheetId);
+  } catch (e) {
+    if (e instanceof AuthzError) return { ok: false, error: e.status === 404 ? "Sheet not found" : e.message };
+    throw e;
+  }
+  const { teacher, sheet } = ctx;
   if (sheet.status !== "NEEDS_REVIEW") return { ok: false, error: "Already decided" };
   const max = sheet.entry.session.subject.maxMark;
   const field = sheet.kind === "RECORD" ? "recordMark" : "testMark";

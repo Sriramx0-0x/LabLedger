@@ -15,16 +15,6 @@ export async function requireTeacher(next?: string) {
   return { session, teacher, subjects };
 }
 
-/**
- * Never trust a batchId sent by the browser: confirm the batch exists and that it
- * is the year that takes this subject (a 1st-year lab can't be run for 3rd years).
- * Returns the batch, or null if the pair doesn't make sense.
- */
-export async function batchForSubject(batchId: string, subject: { year: number }) {
-  const batch = await db.batch.findUnique({ where: { id: batchId }, include: { section: true } });
-  return batch && batch.section.year === subject.year ? batch : null;
-}
-
 export async function requireTeacherSubject(code: string, next?: string) {
   const ctx = await requireTeacher(next);
   const subject = ctx.subjects.find((s) => s.code.toLowerCase() === code.toLowerCase());

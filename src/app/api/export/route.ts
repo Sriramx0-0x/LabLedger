@@ -1,29 +1,24 @@
 import { type NextRequest, NextResponse } from "next/server";
 import Papa from "papaparse";
+import { authzResponse, teacherSubjectBatch } from "@/lib/authz";
 import { ledgerFor } from "@/lib/batch";
 import { STREAM_LABEL } from "@/lib/college";
-import { db } from "@/lib/db";
 import { MARK_FIELDS, MARK_LABELS } from "@/lib/marks";
-import { getSession } from "@/lib/session";
 
 /**
  * CSV layout (also accepted by /api/import):
  *   USN, Name, Lab 1 Record, Lab 1 Test, Lab 1 Observation, Lab 1 Viva, Lab 1 Present, ..., Attendance %, Average
  */
 export async function GET(req: NextRequest) {
-  const session = await getSession();
-  if (!session || session.role === "STUDENT") return NextResponse.json({ error: "Not allowed" }, { status: 403 });
-
   const subjectId = req.nextUrl.searchParams.get("subject") ?? "";
   const batchId = req.nextUrl.searchParams.get("batch") ?? "";
-  const [subject, batch, teacher] = await Promise.all([
-    db.subject.findUnique({ where: { id: subjectId } }),
-    db.batch.findUnique({ where: { id: batchId }, include: { section: true } }),
-    db.teacher.findUnique({ where: { userId: session.userId }, include: { subjects: true } }),
-  ]);
-  if (!subject || !batch || batch.section.year !== subject.year) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  if (session.role !== "ADMIN" && !teacher?.subjects.some((s) => s.subjectId === subjectId))
-    return NextResponse.json({ error: "Not your subject" }, { status: 403 });
+  let ctx: Awaited<ReturnType<typeof teacherSubjectBatch>>;
+  try {
+    ctx = await teacherSubjectBatch(subjectId, batchId);
+  } catch (e) {
+    return authzResponse(e);
+  }
+  const { subject, batch } = ctx;
 
   const { rows, labs } = await ledgerFor(batchId, subjectId, subject.maxMark);
   const short = (f: (typeof MARK_FIELDS)[number]) => MARK_LABELS[f].long.replace(/ \(portal\)/, "");

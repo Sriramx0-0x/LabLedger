@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
+import { authzResponse, teacherLab } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { tokenFor } from "@/lib/qr-token";
-import { getSession } from "@/lib/session";
 
 /**
  * Teacher QR screen polls this every few seconds for the roster. The QR token
@@ -9,12 +9,13 @@ import { getSession } from "@/lib/session";
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const auth = await getSession();
-  if (!auth || auth.role === "STUDENT") return NextResponse.json({ error: "Not allowed" }, { status: 403 });
-
-  const teacher = await db.teacher.findUnique({ where: { userId: auth.userId } });
-  const s = await db.labSession.findUnique({ where: { id } });
-  if (!s || (auth.role !== "ADMIN" && s.teacherId !== teacher?.id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  // Any teacher of this lab's subject (same rule as End lab). Not yours → 404.
+  let s: Awaited<ReturnType<typeof teacherLab>>["lab"];
+  try {
+    s = (await teacherLab(id)).lab;
+  } catch (e) {
+    return authzResponse(e);
+  }
   if (s.status !== "OPEN") return NextResponse.json({ status: "CLOSED" });
 
   await db.labSession.update({ where: { id }, data: { lastHeartbeat: new Date() } });

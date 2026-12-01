@@ -37,6 +37,11 @@ vi.mock("@/lib/session", () => ({
 const { db } = await import("@/lib/db");
 const { updateEntry, startLab } = await import("@/app/actions/teacher");
 const importRoute = await import("@/app/api/import/route");
+const exportRoute = await import("@/app/api/export/route");
+const liveRoute = await import("@/app/api/sessions/[id]/live/route");
+const imageRoute = await import("@/app/api/sheets/[id]/image/route");
+const studentLiveRoute = await import("@/app/api/student/live/route");
+const { NextRequest } = await import("next/server");
 
 let teacherUserId = "";
 let labId = ""; // BCS103 lab 1, CSE A batch 1
@@ -44,6 +49,8 @@ let inBatch = { id: "", usn: "" }; // a CSE A batch 1 student
 let outsider = { id: "", usn: "" }; // a CSE B batch 1 student (same year, different batch)
 let secondYearBatch = "";
 let subjectId = "";
+let otherTeacherUserId = ""; // a teacher with NO subjects
+let sheetId = ""; // a sheet photo belonging to student 1LL26CS001
 
 beforeAll(async () => {
   const teacher = await db.user.findUniqueOrThrow({ where: { loginId: "teacher@labledger.dev" } });
@@ -56,6 +63,32 @@ beforeAll(async () => {
   labId = (await db.labSession.findFirstOrThrow({ where: { subjectId, batchId: batchA1.id, labNumber: 1 } })).id;
   inBatch = await db.student.findFirstOrThrow({ where: { batchId: batchA1.id }, orderBy: { usn: "asc" } });
   outsider = await db.student.findFirstOrThrow({ where: { batchId: batchB1.id }, orderBy: { usn: "asc" } });
+
+  const other = await db.user.upsert({
+    where: { loginId: "other-teacher@labledger.dev" },
+    update: {},
+    create: { loginId: "other-teacher@labledger.dev", name: "Other Teacher", role: "TEACHER", passwordHash: "x", teacher: { create: {} } },
+  });
+  otherTeacherUserId = other.id;
+  // Only the demo student has a login, so give the outsider one too: a second, real student account.
+  await db.user.upsert({
+    where: { loginId: outsider.usn },
+    update: {},
+    create: { loginId: outsider.usn, name: "Outsider", role: "STUDENT", passwordHash: "x", student: { connect: { id: outsider.id } } },
+  });
+
+  const owner = await db.student.findFirstOrThrow({ where: { user: { loginId: "1LL26CS001" } } });
+  const entry = await db.labEntry.upsert({
+    where: { sessionId_studentId: { sessionId: labId, studentId: owner.id } },
+    update: {},
+    create: { sessionId: labId, studentId: owner.id, present: true },
+  });
+  // The file itself doesn't exist: a caller who gets PAST authz sees "Photo missing", everyone else "Not found".
+  sheetId = (
+    await db.sheet.create({
+      data: { entryId: entry.id, kind: "RECORD", imagePath: "uploads/test/none.jpg", imageHash: `authz-test-${Date.now()}` },
+    })
+  ).id;
 });
 
 afterAll(async () => {
@@ -64,6 +97,17 @@ afterAll(async () => {
 
 const asTeacher = () => {
   auth.session = { userId: teacherUserId, role: "TEACHER", name: "Teacher" };
+};
+const asOtherTeacher = () => {
+  auth.session = { userId: otherTeacherUserId, role: "TEACHER", name: "Other Teacher" };
+};
+const signedOut = () => {
+  auth.session = null;
+};
+const asOtherStudent = async () => {
+  // the batch-B outsider, given a login account in beforeAll
+  const u = await db.user.findUniqueOrThrow({ where: { loginId: outsider.usn } });
+  auth.session = { userId: u.id, role: "STUDENT", name: u.name };
 };
 const asStudent = async () => {
   const u = await db.user.findUniqueOrThrow({ where: { loginId: "1LL26CS001" } });
@@ -98,9 +142,16 @@ describe("updateEntry (teacher edits a mark)", () => {
     expect(e).toBeNull();
   });
 
-  it("refuses a student account outright", async () => {
+  it("refuses a student account outright, and writes nothing", async () => {
     await asStudent();
-    await expect(updateEntry(undefined, entryForm(inBatch.id, "5"))).rejects.toThrow(/REDIRECT/);
+    const editsBefore = await db.markEdit.count();
+    expect(await updateEntry(undefined, entryForm(inBatch.id, "5"))).toEqual({ error: "Not allowed" });
+    expect(await db.markEdit.count()).toBe(editsBefore);
+  });
+
+  it("refuses a teacher who doesn't teach the subject", async () => {
+    asOtherTeacher();
+    expect(await updateEntry(undefined, entryForm(inBatch.id, "5"))).toEqual({ error: "Not found" });
   });
 });
 
@@ -145,12 +196,133 @@ describe("CSV import", () => {
   it("BUG 2: refuses a batch from the wrong year", async () => {
     asTeacher();
     const res = await post(`USN,Lab 1 Record\n${inBatch.usn},3\n`, secondYearBatch);
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toBe("That batch doesn't take this subject");
+  });
+
+  it("refuses a teacher who doesn't teach the subject, and writes nothing", async () => {
+    asOtherTeacher();
+    const editsBefore = await db.markEdit.count();
+    const res = await post(
+      `USN,Lab 1 Record\n${inBatch.usn},5\n`,
+      (await db.labSession.findUniqueOrThrow({ where: { id: labId } })).batchId,
+    );
+    expect(res.status).toBe(403);
+    expect(await db.markEdit.count()).toBe(editsBefore);
+  });
+
+  it("refuses a signed-out caller with 401", async () => {
+    signedOut();
+    const res = await post(`USN,Lab 1 Record\n${inBatch.usn},5\n`, "x");
+    expect(res.status).toBe(401);
   });
 
   it("refuses a student", async () => {
     await asStudent();
     const res = await post(`USN,Lab 1 Record\n${inBatch.usn},5\n`, "x");
     expect(res.status).toBe(403);
+  });
+});
+
+describe("CSV export", () => {
+  const get = async (batchId?: string) => {
+    const batch = batchId ?? (await db.labSession.findUniqueOrThrow({ where: { id: labId } })).batchId;
+    return exportRoute.GET(new NextRequest(`https://localhost/api/export?subject=${subjectId}&batch=${batch}`));
+  };
+
+  it("positive control: the subject's teacher gets the CSV", async () => {
+    asTeacher();
+    const res = await get();
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain(inBatch.usn);
+  });
+
+  it("refuses a teacher of another subject (no class list leaks)", async () => {
+    asOtherTeacher();
+    const res = await get();
+    expect(res.status).toBe(403);
+    expect(await res.text()).not.toContain(inBatch.usn);
+  });
+
+  it("refuses a student", async () => {
+    await asStudent();
+    expect((await get()).status).toBe(403);
+  });
+
+  it("refuses a batch from the wrong year", async () => {
+    asTeacher();
+    expect((await get(secondYearBatch)).status).toBe(404);
+  });
+});
+
+describe("live roster (teacher QR screen)", () => {
+  const get = () => liveRoute.GET(new Request("https://localhost"), { params: Promise.resolve({ id: labId }) });
+
+  it("positive control: a teacher of the subject gets an answer", async () => {
+    asTeacher();
+    expect((await get()).status).toBe(200);
+  });
+
+  it("answers 404 to a teacher of another subject, so they can't even confirm the lab exists", async () => {
+    asOtherTeacher();
+    const res = await get();
+    expect(res.status).toBe(404);
+    expect(JSON.stringify(await res.json())).not.toContain(inBatch.usn);
+  });
+
+  it("refuses a student (the roster and QR token are teacher-only)", async () => {
+    await asStudent();
+    const res = await get();
+    expect(res.status).toBe(403);
+    expect(await res.json()).not.toHaveProperty("token");
+  });
+});
+
+describe("sheet photo", () => {
+  const get = async () => {
+    const res = await imageRoute.GET(new Request("https://localhost"), { params: Promise.resolve({ id: sheetId }) });
+    return { status: res.status, error: ((await res.json()) as { error: string }).error };
+  };
+
+  it("positive control: the student who took it gets past authz", async () => {
+    await asStudent();
+    expect(await get()).toEqual({ status: 404, error: "Photo missing" });
+  });
+
+  it("positive control: the subject's teacher gets past authz", async () => {
+    asTeacher();
+    expect(await get()).toEqual({ status: 404, error: "Photo missing" });
+  });
+
+  it("IDOR: another student asking for this sheet id gets Not found", async () => {
+    await asOtherStudent();
+    expect(await get()).toEqual({ status: 404, error: "Not found" });
+  });
+
+  it("a teacher of another subject gets Not found", async () => {
+    asOtherTeacher();
+    expect(await get()).toEqual({ status: 404, error: "Not found" });
+  });
+
+  it("a signed-out caller gets 401", async () => {
+    signedOut();
+    expect((await get()).status).toBe(401);
+  });
+});
+
+describe("student lab reminder", () => {
+  it("positive control: a student gets an answer", async () => {
+    await asStudent();
+    expect((await studentLiveRoute.GET()).status).toBe(200);
+  });
+
+  it("refuses a teacher (it's a student-only endpoint)", async () => {
+    asTeacher();
+    expect((await studentLiveRoute.GET()).status).toBe(403);
+  });
+
+  it("refuses a signed-out caller with 401", async () => {
+    signedOut();
+    expect((await studentLiveRoute.GET()).status).toBe(401);
   });
 });

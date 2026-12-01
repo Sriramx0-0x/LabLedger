@@ -1,10 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import Papa from "papaparse";
+import { authzResponse, currentTeacher, teacherSubjectBatch } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { MARK_FIELDS, type MarkField } from "@/lib/marks";
-import { getSession } from "@/lib/session";
-import { batchForSubject } from "@/lib/teacher";
 
 const COLUMN: Record<string, MarkField | "present"> = {
   record: "recordMark",
@@ -18,8 +17,12 @@ const COLUMN: Record<string, MarkField | "present"> = {
 
 /** Imports the same CSV layout /api/export produces. Unknown USNs are skipped, never created. */
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session || session.role === "STUDENT") return NextResponse.json({ error: "Not allowed" }, { status: 403 });
+  // Check the caller BEFORE reading the upload, so a stranger can't make us parse a 2 MB body.
+  try {
+    await currentTeacher();
+  } catch (e) {
+    return authzResponse(e);
+  }
 
   const form = await req.formData();
   const file = form.get("file");
@@ -27,10 +30,14 @@ export async function POST(req: Request) {
   const batchId = String(form.get("batch") ?? "");
   if (!(file instanceof File) || file.size > 2_000_000) return NextResponse.json({ error: "Attach a CSV under 2 MB" }, { status: 400 });
 
-  const teacher = await db.teacher.findUnique({ where: { userId: session.userId }, include: { subjects: true } });
-  if (!teacher || (session.role !== "ADMIN" && !teacher.subjects.some((s) => s.subjectId === subjectId)))
-    return NextResponse.json({ error: "Not your subject" }, { status: 403 });
-  const subject = await db.subject.findUniqueOrThrow({ where: { id: subjectId } });
+  // Who you are, your subject, and a batch of the right year: all checked in one place.
+  let ctx: Awaited<ReturnType<typeof teacherSubjectBatch>>;
+  try {
+    ctx = await teacherSubjectBatch(subjectId, batchId);
+  } catch (e) {
+    return authzResponse(e);
+  }
+  const { teacher, subject } = ctx;
 
   const parsed = Papa.parse<Record<string, string>>(await file.text(), { header: true, skipEmptyLines: true });
   if (parsed.errors.length) return NextResponse.json({ error: `CSV error on row ${parsed.errors[0]?.row}` }, { status: 400 });
@@ -44,10 +51,6 @@ export async function POST(req: Request) {
     })
     .filter((c): c is NonNullable<typeof c> => c !== null && c.lab >= 1 && c.lab <= subject.labCount);
   if (!cols.length) return NextResponse.json({ error: "No “Lab N Record/Test/Observation/Viva” columns found" }, { status: 400 });
-
-  // The batchId came from the browser: it must exist and be the year that takes this subject.
-  if (!(await batchForSubject(batchId, subject)))
-    return NextResponse.json({ error: "That batch doesn't take this subject" }, { status: 400 });
 
   const students = await db.student.findMany({ where: { batchId } });
   const byUsn = new Map(students.map((s) => [s.usn.toUpperCase(), s]));
