@@ -60,10 +60,12 @@ Teachers write each lab mark twice: once on the test sheet or record, then again
 - `prefers-reduced-motion` turns off every animation, including Framer and GSAP.
 
 ## Quality workflow
-- `pnpm checkpoint "message"` runs typecheck, lint and visual regression, and commits only if all three pass. That keeps a known-good commit to roll back to.
+- `pnpm checkpoint "message"` runs typecheck, lint, unit tests, authorization/security tests (real database) and visual regression, and commits only if all pass. That keeps a known-good commit to roll back to.
 - Visual baselines live in `tests/visual.spec.ts-snapshots/` (desktop 1440×900, plus Pixel 7). Accept an intended change with `pnpm test:visual:update`.
 
 ## Going live: checklist
+Security items are in [docs/security.md](security.md#before-going-live-in-addition-to-docsproductmd).
+
 - [ ] Replace demo data (`prisma/seed.ts`) with the real roster and subjects; delete the demo sticky note in `login-flow.tsx`
 - [ ] Teacher ↔ subject mapping from the college
 - [ ] Map lab programs to lab numbers (`LabProgram.title`/`signature`) for stricter sheet checks
