@@ -34,8 +34,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang="en" className={`${geist.variable} ${geistMono.variable} ${caveat.variable}`} suppressHydrationWarning>
       <head>
+        {/* suppressHydrationWarning: browsers hide a script's nonce from the DOM after load (so page
+            scripts can't steal it), so React sees nonce="" vs the server's value. Expected, not a bug. */}
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: static, first-party pre-paint flag */}
-        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: loaderSeenScript }} />
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: loaderSeenScript }} />
         {["near", "mid", "far"].map((n) => (
           <link key={n} rel="preload" as="image" type="image/svg+xml" href={`/doodles/${n}.svg`} />
         ))}

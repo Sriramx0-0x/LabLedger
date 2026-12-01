@@ -16,7 +16,7 @@ const securityHeaders = [
   // Powerful browser features: camera + wake lock for our own pages only, everything else off.
   {
     key: "Permissions-Policy",
-    value: "camera=(self), screen-wake-lock=(self), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()",
+    value: "camera=(self), screen-wake-lock=(self), microphone=(), geolocation=(), payment=(), usb=()",
   },
   // Pages we open in a new window can't reach back into ours (window.opener).
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
