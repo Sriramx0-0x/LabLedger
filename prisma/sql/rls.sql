@@ -18,6 +18,9 @@ GRANT SELECT ON "Subject", "Section", "Batch", "LabProgram", "LabSlot" TO labled
 
 -- the app (teacher + system paths)
 GRANT SELECT ON "User", "Teacher", "TeacherSubject", "Student" TO labledger_app;
+-- column-level grant: the app may bump sessionVersion (sign out) and NOTHING else on User
+-- (it can't change a role, a name or a password hash)
+GRANT UPDATE ("sessionVersion") ON "User" TO labledger_app;
 GRANT SELECT, INSERT, UPDATE ON "LabSession", "LabEntry" TO labledger_app;
 GRANT SELECT, UPDATE ON "Sheet" TO labledger_app; -- teachers review sheets; only students create them
 GRANT SELECT, INSERT ON "MarkEdit", "AuditEvent" TO labledger_app; -- insert-only: history can't be rewritten

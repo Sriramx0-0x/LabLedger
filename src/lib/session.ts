@@ -22,8 +22,13 @@ function key() {
   return new TextEncoder().encode(secret);
 }
 
-export async function createSession(s: Session) {
-  const token = await new SignJWT(s).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime(`${MAX_AGE}s`).sign(key());
+/** Sign in: the cookie records the user's current sessionVersion (see revokeSessions). */
+export async function createSession(s: Session, version: number) {
+  const token = await new SignJWT({ ...s, v: version })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(`${MAX_AGE}s`)
+    .sign(key());
   (await cookies()).set(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -33,7 +38,19 @@ export async function createSession(s: Session) {
   });
 }
 
+/**
+ * Invalidate every session this user has, on every device: bump the version, and
+ * any cookie carrying the old number is refused from the next request on.
+ * A cookie is a copy the browser holds; deleting OUR copy doesn't kill a stolen one.
+ */
+export async function revokeSessions(userId: string) {
+  await db.user.update({ where: { id: userId }, data: { sessionVersion: { increment: 1 } } });
+}
+
+/** Sign out: revoke server-side first (kills stolen copies too), then drop this browser's cookie. */
 export async function destroySession() {
+  const s = await getSession();
+  if (s) await revokeSessions(s.userId);
   (await cookies()).delete(COOKIE);
 }
 
@@ -46,14 +63,18 @@ export const getSession = cache(async (): Promise<Session | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   let s: Session;
+  let version: unknown;
   try {
     const { payload } = await jwtVerify(token, key());
     s = { userId: String(payload.userId), role: payload.role as Role, name: String(payload.name) };
+    version = payload.v;
   } catch {
     return null;
   }
-  const user = await db.user.findUnique({ where: { id: s.userId }, select: { role: true, name: true } });
+  const user = await db.user.findUnique({ where: { id: s.userId }, select: { role: true, name: true, sessionVersion: true } });
   if (!user) return null;
+  // Revoked? (signed out somewhere, password changed, or cookie from before versions existed)
+  if (version !== user.sessionVersion) return null;
   return { userId: s.userId, role: user.role, name: user.name };
 });
 

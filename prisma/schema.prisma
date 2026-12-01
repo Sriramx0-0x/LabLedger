@@ -43,14 +43,17 @@ enum SheetStatus {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  loginId      String   @unique // email for teachers, USN for students
-  passwordHash String
-  role         Role
-  name         String
-  createdAt    DateTime @default(now())
-  teacher      Teacher?
-  student      Student?
+  id             String   @id @default(cuid())
+  loginId        String   @unique // email for teachers, USN for students
+  passwordHash   String
+  role           Role
+  name           String
+  // Session revocation: every session cookie carries the version it was issued with.
+  // Bumping this (sign out, password change) invalidates ALL existing cookies at once.
+  sessionVersion Int      @default(0)
+  createdAt      DateTime @default(now())
+  teacher        Teacher?
+  student        Student?
 }
 
 model Teacher {

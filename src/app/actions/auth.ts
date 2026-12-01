@@ -55,7 +55,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     };
   }
 
-  await createSession({ userId: user.id, role: user.role, name: user.name });
+  await createSession({ userId: user.id, role: user.role, name: user.name }, user.sessionVersion);
   redirect(safeLocalPath(next, user.role === "STUDENT" ? "/student" : "/teacher"));
 }
 
