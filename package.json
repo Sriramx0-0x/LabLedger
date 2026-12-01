@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "db:up": "podman start labledger-db",
     "db:push": "prisma db push && pnpm -s db:sql",
-    "db:sql": "prisma db execute --schema prisma/schema.prisma --file prisma/sql/audit.sql",
+    "db:sql": "tsx scripts/db-apply.ts",
     "db:seed": "prisma db seed",
     "db:reset": "prisma db push --force-reset && pnpm -s db:sql && prisma db seed",
     "db:studio": "prisma studio",

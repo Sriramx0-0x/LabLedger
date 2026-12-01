@@ -9,7 +9,7 @@
  * Needs the dev database running (pnpm db:up). It is re-seeded before the run,
  * so the tests always start from the same demo data and may change it freely.
  */
-import type { Role } from "@prisma/client";
+import { PrismaClient, type Role } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({ session: null as null | { userId: string; role: Role; name: string } }));
@@ -36,7 +36,11 @@ vi.mock("@/lib/session", () => ({
   },
 }));
 
-const { db } = await import("@/lib/db");
+const { db } = await import("@/lib/db"); // the app's own login: labledger_app
+// Test SETUP needs powers the app deliberately doesn't have (creating users, sheets...): use the owner.
+const owner = new PrismaClient({ datasourceUrl: process.env.DATABASE_OWNER_URL });
+// A raw student-role connection, to test row-level security directly.
+const studentRole = new PrismaClient({ datasourceUrl: process.env.DATABASE_STUDENT_URL });
 const { updateEntry, startLab, lockLab, unlockLab } = await import("@/app/actions/teacher");
 const { login } = await import("@/app/actions/auth");
 const rateLimit = await import("@/lib/rate-limit");
@@ -68,28 +72,28 @@ beforeAll(async () => {
   inBatch = await db.student.findFirstOrThrow({ where: { batchId: batchA1.id }, orderBy: { usn: "asc" } });
   outsider = await db.student.findFirstOrThrow({ where: { batchId: batchB1.id }, orderBy: { usn: "asc" } });
 
-  const other = await db.user.upsert({
+  const other = await owner.user.upsert({
     where: { loginId: "other-teacher@labledger.dev" },
     update: {},
     create: { loginId: "other-teacher@labledger.dev", name: "Other Teacher", role: "TEACHER", passwordHash: "x", teacher: { create: {} } },
   });
   otherTeacherUserId = other.id;
   // Only the demo student has a login, so give the outsider one too: a second, real student account.
-  await db.user.upsert({
+  await owner.user.upsert({
     where: { loginId: outsider.usn },
     update: {},
     create: { loginId: outsider.usn, name: "Outsider", role: "STUDENT", passwordHash: "x", student: { connect: { id: outsider.id } } },
   });
 
-  const owner = await db.student.findFirstOrThrow({ where: { user: { loginId: "1LL26CS001" } } });
-  const entry = await db.labEntry.upsert({
-    where: { sessionId_studentId: { sessionId: labId, studentId: owner.id } },
+  const sheetOwner = await db.student.findFirstOrThrow({ where: { user: { loginId: "1LL26CS001" } } });
+  const entry = await owner.labEntry.upsert({
+    where: { sessionId_studentId: { sessionId: labId, studentId: sheetOwner.id } },
     update: {},
-    create: { sessionId: labId, studentId: owner.id, present: true },
+    create: { sessionId: labId, studentId: sheetOwner.id, present: true },
   });
   // The file itself doesn't exist: a caller who gets PAST authz sees "Photo missing", everyone else "Not found".
   sheetId = (
-    await db.sheet.create({
+    await owner.sheet.create({
       data: { entryId: entry.id, kind: "RECORD", imagePath: "uploads/test/none.jpg", imageHash: `authz-test-${Date.now()}` },
     })
   ).id;
@@ -97,6 +101,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await db.$disconnect();
+  await owner.$disconnect();
+  await studentRole.$disconnect();
 });
 
 const asTeacher = () => {
@@ -376,21 +382,29 @@ describe("audit log is append-only (enforced by Postgres, not just our code)", (
     expect(last.teacherId).toBeTruthy();
   });
 
-  it("refuses UPDATE of an audit row", async () => {
+  it("layer 1: the app's login has no UPDATE / DELETE / TRUNCATE right on the audit log at all", async () => {
     const row = await db.markEdit.findFirstOrThrow();
-    await expect(db.markEdit.update({ where: { id: row.id }, data: { newValue: 0 } })).rejects.toThrow(/append-only/);
+    await expect(db.markEdit.update({ where: { id: row.id }, data: { newValue: 0 } })).rejects.toThrow(/permission denied/);
+    await expect(db.markEdit.deleteMany()).rejects.toThrow(/permission denied/);
+    await expect(db.$executeRawUnsafe('TRUNCATE "MarkEdit" CASCADE')).rejects.toThrow(/permission denied/);
   });
 
-  it("refuses DELETE and TRUNCATE", async () => {
-    const before = await db.markEdit.count();
-    await expect(db.markEdit.deleteMany()).rejects.toThrow(/append-only/);
-    await expect(db.$executeRawUnsafe('TRUNCATE "MarkEdit" CASCADE')).rejects.toThrow(/append-only/);
-    expect(await db.markEdit.count()).toBe(before);
+  it("layer 2: even the OWNER is stopped by the trigger", async () => {
+    const before = await owner.markEdit.count();
+    const row = await owner.markEdit.findFirstOrThrow();
+    await expect(owner.markEdit.update({ where: { id: row.id }, data: { newValue: 0 } })).rejects.toThrow(/append-only/);
+    await expect(owner.markEdit.deleteMany()).rejects.toThrow(/append-only/);
+    await expect(owner.$executeRawUnsafe('TRUNCATE "MarkEdit" CASCADE')).rejects.toThrow(/append-only/);
+    expect(await owner.markEdit.count()).toBe(before);
+  });
+
+  it("the app can't switch the triggers off (only the table owner can)", async () => {
+    await expect(db.$executeRawUnsafe('ALTER TABLE "MarkEdit" DISABLE TRIGGER USER')).rejects.toThrow(/must be owner/);
   });
 
   it("an entry with history can't be deleted (no cascade wiping its log)", async () => {
-    const row = await db.markEdit.findFirstOrThrow();
-    await expect(db.labEntry.delete({ where: { id: row.entryId } })).rejects.toThrow();
+    const row = await owner.markEdit.findFirstOrThrow();
+    await expect(owner.labEntry.delete({ where: { id: row.entryId } })).rejects.toThrow();
   });
 });
 
@@ -398,7 +412,7 @@ describe("mark locking", () => {
   let adminUserId = "";
   beforeAll(async () => {
     adminUserId = (
-      await db.user.upsert({
+      await owner.user.upsert({
         where: { loginId: "admin@labledger.dev" },
         update: {},
         create: { loginId: "admin@labledger.dev", name: "Admin", role: "ADMIN", passwordHash: "x" },
@@ -496,10 +510,84 @@ describe("CSV export: formula injection", () => {
   it("a cell starting with = is exported as text ('=...), so Excel won't run it", async () => {
     asTeacher();
     const lab = await db.labSession.findUniqueOrThrow({ where: { id: labId } });
-    await db.student.update({ where: { id: inBatch.id }, data: { name: '=HYPERLINK("https://evil.example","click")' } });
+    await owner.student.update({ where: { id: inBatch.id }, data: { name: '=HYPERLINK("https://evil.example","click")' } });
     const res = await exportRoute.GET(new NextRequest(`https://localhost/api/export?subject=${subjectId}&batch=${lab.batchId}`));
     const csv = await res.text();
     expect(csv).toContain(`"'=HYPERLINK(""https://evil.example"",""click"")"`);
     expect(csv).not.toMatch(/(^|,)=HYPERLINK/m);
+  });
+});
+
+describe("least privilege: what the app's own login can't do", () => {
+  it.each([
+    ["drop a table", 'DROP TABLE "LabEntry"'],
+    ["change the schema", 'ALTER TABLE "LabEntry" ADD COLUMN x int'],
+    ["create a login", "CREATE ROLE sneaky LOGIN"],
+    ["empty a table", 'TRUNCATE "LabEntry" CASCADE'],
+    ["delete entries", 'DELETE FROM "LabEntry"'],
+    ["create a user", `INSERT INTO "User" (id, "loginId", name, role, "passwordHash") VALUES ('x','x','x','ADMIN','x')`],
+  ])("can't %s", async (_, sql) => {
+    await expect(db.$executeRawUnsafe(sql)).rejects.toThrow(/permission denied|must be owner/);
+  });
+});
+
+describe("row-level security: the student database role", () => {
+  const as = async <T>(loginId: string, fn: (tx: Parameters<Parameters<typeof studentRole.$transaction>[0]>[0]) => Promise<T>) => {
+    const u = await owner.user.findUniqueOrThrow({ where: { loginId } });
+    return studentRole.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.user_id', ${u.id}, true)`;
+      return fn(tx);
+    });
+  };
+
+  it("with no user set, it sees NOTHING (fails closed)", async () => {
+    expect(await studentRole.labEntry.count()).toBe(0);
+    expect(await studentRole.student.count()).toBe(0);
+    expect(await studentRole.sheet.count()).toBe(0);
+  });
+
+  it("sees only its own student row and own entries, even when asking for everything", async () => {
+    const r = await as("1LL26CS001", async (tx) => ({
+      students: await tx.student.findMany({ select: { usn: true } }),
+      entryOwners: [...new Set((await tx.labEntry.findMany({ select: { studentId: true } })).map((e) => e.studentId))],
+    }));
+    expect(r.students.map((s) => s.usn)).toEqual(["1LL26CS001"]);
+    const me = await owner.student.findFirstOrThrow({ where: { usn: "1LL26CS001" } });
+    expect(r.entryOwners).toEqual([me.id]);
+  });
+
+  it("asking for a classmate's entry by id returns nothing (IDOR blocked by the database)", async () => {
+    const classmate = await owner.labEntry.findFirstOrThrow({ where: { NOT: { student: { usn: "1LL26CS001" } } } });
+    expect(await as("1LL26CS001", (tx) => tx.labEntry.findUnique({ where: { id: classmate.id } }))).toBeNull();
+  });
+
+  it("can't write an entry for someone else", async () => {
+    await expect(
+      as("1LL26CS001", (tx) => tx.labEntry.create({ data: { sessionId: labId, studentId: outsider.id, present: true } })),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  it("can't read logins, teachers or the audit log at all", async () => {
+    await expect(as("1LL26CS001", (tx) => tx.user.findMany())).rejects.toThrow(/permission denied/);
+    await expect(as("1LL26CS001", (tx) => tx.markEdit.findMany())).rejects.toThrow(/permission denied/);
+    await expect(as("1LL26CS001", (tx) => tx.teacher.findMany())).rejects.toThrow(/permission denied/);
+  });
+
+  it("class average data: marks with no ids or names, own batch only", async () => {
+    const rows = await as(
+      "1LL26CS001",
+      (tx) => tx.$queryRaw<Record<string, unknown>[]>`SELECT * FROM labledger_classmate_marks(${subjectId})`,
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    expect(Object.keys(rows[0] ?? {}).sort()).toEqual([
+      "lab_number",
+      "portal_mark1",
+      "portal_mark2",
+      "present",
+      "record_mark",
+      "test_mark",
+    ]);
+    // without a signed-in student it returns nothing
+    expect(await studentRole.$queryRaw<unknown[]>`SELECT * FROM labledger_classmate_marks(${subjectId})`).toEqual([]);
   });
 });

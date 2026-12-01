@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { authzResponse, currentStudent } from "@/lib/authz";
-import { db } from "@/lib/db";
+import { asStudent } from "@/lib/db";
 import { isLive } from "@/lib/qr-token";
 
 /**
@@ -9,16 +9,19 @@ import { isLive } from "@/lib/qr-token";
  * their lab opens. Returns nothing about other students.
  */
 export async function GET() {
-  let student: Awaited<ReturnType<typeof currentStudent>>["student"];
+  let ctx: Awaited<ReturnType<typeof currentStudent>>;
   try {
-    ({ student } = await currentStudent());
+    ctx = await currentStudent();
   } catch (e) {
     return authzResponse(e);
   }
-  const open = await db.labSession.findMany({
-    where: { batchId: student.batchId, status: "OPEN" },
-    select: { id: true, labNumber: true, status: true, lastHeartbeat: true, subject: { select: { name: true } } },
-  });
+  const { session, student } = ctx;
+  const open = await asStudent(session.userId, (tx) =>
+    tx.labSession.findMany({
+      where: { batchId: student.batchId, status: "OPEN" },
+      select: { id: true, labNumber: true, status: true, lastHeartbeat: true, subject: { select: { name: true } } },
+    }),
+  );
   const lab = open.find(isLive);
   return NextResponse.json(
     { lab: lab ? { sessionId: lab.id, labNumber: lab.labNumber, subject: lab.subject.name } : null },

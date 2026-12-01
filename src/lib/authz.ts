@@ -20,7 +20,7 @@ import "server-only";
  *     because every change is signed by a teacher in the audit log).
  */
 import { NextResponse } from "next/server";
-import { db } from "./db";
+import { asStudent, db } from "./db";
 import { getSession, type Session } from "./session";
 
 export class AuthzError extends Error {
@@ -54,7 +54,8 @@ export async function currentUser(): Promise<Session> {
 export async function currentStudent() {
   const session = await currentUser();
   if (session.role !== "STUDENT") throw forbidden();
-  const student = await db.student.findUnique({ where: { userId: session.userId } });
+  // student role: RLS returns only their own row
+  const student = await asStudent(session.userId, (tx) => tx.student.findUnique({ where: { userId: session.userId } }));
   if (!student) throw forbidden("No student profile");
   return { session, student };
 }
@@ -125,7 +126,10 @@ export async function teacherSheet(sheetId: string) {
 export async function viewableSheet(sheetId: string) {
   const session = await currentUser();
   if (session.role === "STUDENT") {
-    const sheet = await db.sheet.findUnique({ where: { id: sheetId }, include: { entry: { include: { student: true } } } });
+    // Two locks: RLS (the student role can't even see a classmate's sheet) and this ownership check.
+    const sheet = await asStudent(session.userId, (tx) =>
+      tx.sheet.findUnique({ where: { id: sheetId }, include: { entry: { include: { student: true } } } }),
+    );
     if (!sheet || sheet.entry.student.userId !== session.userId) throw notFound();
     return sheet;
   }

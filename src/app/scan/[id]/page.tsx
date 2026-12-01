@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { ScanClient } from "@/components/student/scan-client";
 import { buttonVariants } from "@/components/ui/button";
 import { STREAM_LABEL } from "@/lib/college";
-import { db } from "@/lib/db";
+import { asStudent } from "@/lib/db";
 import { isLive, verifyToken } from "@/lib/qr-token";
 import { hit, RULES } from "@/lib/rate-limit";
 import { studentForSession } from "@/lib/scan";
@@ -81,11 +81,14 @@ export default async function ScanPage({
           body="It may be from an earlier lab. Scan the code on your teacher's screen."
         />
       );
-    await db.labEntry.upsert({
-      where: { sessionId_studentId: { sessionId: lab.id, studentId: student.id } },
-      create: { sessionId: lab.id, studentId: student.id, present: true, scannedAt: new Date() },
-      update: { present: true, scannedAt: new Date() },
-    });
+    // Check-in as the student role: RLS only lets them write their own entry, in their batch's lab.
+    await asStudent(ctx.auth.userId, (tx) =>
+      tx.labEntry.upsert({
+        where: { sessionId_studentId: { sessionId: lab.id, studentId: student.id } },
+        create: { sessionId: lab.id, studentId: student.id, present: true, scannedAt: new Date() },
+        update: { present: true, scannedAt: new Date() },
+      }),
+    );
     // Drop the token from the URL so the link can't be shared.
     redirect(`/scan/${id}`);
   }

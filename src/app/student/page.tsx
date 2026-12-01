@@ -15,7 +15,7 @@ import { ComponentBars } from "@/components/student/score-charts";
 import { SubjectSwitch } from "@/components/student/subject-switch";
 import { type CalendarData, calendarFor } from "@/lib/calendar";
 import { STREAM_LABEL, YEAR_LABEL } from "@/lib/college";
-import { db } from "@/lib/db";
+import { asStudent } from "@/lib/db";
 import { type EntryLike, fmt, labScore, MARK_FIELDS, summarise, TIER_COLOR, tierFor } from "@/lib/marks";
 import { requireRole } from "@/lib/session";
 
@@ -24,23 +24,43 @@ export const metadata: Metadata = { title: "My lab book" };
 export default async function StudentHome({ searchParams }: { searchParams: Promise<{ subject?: string }> }) {
   const session = await requireRole("STUDENT", "/student");
   const { subject: code } = await searchParams;
-  const student = await db.student.findUnique({
-    where: { userId: session.userId },
-    include: { batch: { include: { section: true } } },
+  // Every query below runs as the STUDENT database role: Postgres row-level security
+  // returns only this student's rows (see src/lib/db.ts and prisma/sql/rls.sql).
+  const data = await asStudent(session.userId, async (tx) => {
+    const student = await tx.student.findUnique({
+      where: { userId: session.userId },
+      include: { batch: { include: { section: true } } },
+    });
+    if (!student) return null;
+    const { section } = student.batch;
+    const subjects = await tx.subject.findMany({ where: { year: section.year }, orderBy: { code: "asc" } });
+    const subject = subjects.find((s) => s.code.toLowerCase() === code?.toLowerCase()) ?? subjects[0];
+    const sessions = subject
+      ? await tx.labSession.findMany({
+          where: { batchId: student.batchId, subjectId: subject.id },
+          orderBy: { labNumber: "asc" },
+          include: { entries: true }, // RLS: only THIS student's entry comes back
+        })
+      : [];
+    // Classmates' marks for the class average: no ids or names, closed labs with 3+ present,
+    // own batch only. Decided inside Postgres (labledger_classmate_marks in rls.sql).
+    const classmates = subject
+      ? await tx.$queryRaw<
+          {
+            lab_number: number;
+            present: boolean;
+            record_mark: number | null;
+            test_mark: number | null;
+            portal_mark1: number | null;
+            portal_mark2: number | null;
+          }[]
+        >`SELECT * FROM labledger_classmate_marks(${subject.id})`
+      : [];
+    const calendar = await calendarFor(tx, student.id, student.batchId, section.year);
+    return { student, section, subjects, subject, sessions, classmates, calendar };
   });
-  if (!student) redirect("/login");
-  const { section } = student.batch;
-
-  const subjects = await db.subject.findMany({ where: { year: section.year }, orderBy: { code: "asc" } });
-  const subject = subjects.find((s) => s.code.toLowerCase() === code?.toLowerCase()) ?? subjects[0];
-
-  const sessions = subject
-    ? await db.labSession.findMany({
-        where: { batchId: student.batchId, subjectId: subject.id },
-        orderBy: { labNumber: "asc" },
-        include: { entries: true },
-      })
-    : [];
+  if (!data) redirect("/login");
+  const { student, section, subjects, subject, sessions, classmates, calendar } = data;
 
   const mine: (EntryLike & { live: boolean })[] = sessions.map((s) => {
     const e = s.entries.find((x) => x.studentId === student.id);
@@ -64,9 +84,18 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   // when fewer than 3 students are marked, since a tiny average would reveal someone's score.
   const MIN_COHORT = 3;
   const classAvg = sessions.map((s) => {
-    const scores = s.entries
-      .filter((e) => e.present)
-      .map((e) => labScore({ ...e, labNumber: s.labNumber }))
+    const scores = classmates
+      .filter((e) => e.lab_number === s.labNumber && e.present)
+      .map((e) =>
+        labScore({
+          labNumber: s.labNumber,
+          present: true,
+          recordMark: e.record_mark,
+          testMark: e.test_mark,
+          portalMark1: e.portal_mark1,
+          portalMark2: e.portal_mark2,
+        }),
+      )
       .filter((v): v is number => v != null);
     const show = s.status === "CLOSED" && scores.length >= MIN_COHORT;
     return { labNumber: s.labNumber, live: s.status === "OPEN", avg: show ? scores.reduce((a, b) => a + b, 0) / scores.length : null };
@@ -80,7 +109,6 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
     null,
   );
 
-  const calendar = await calendarFor(student.id, student.batchId, section.year);
   // first name only, sized to fit its column so it never runs under the hanging card
   const first = student.name.trim().split(/\s+/)[0] ?? student.name;
   const nameSize = `min(clamp(3.4rem, 2.2rem + 4.6vw, 6.2rem), ${Math.floor(560 / Math.max(first.length + 1, 6))}px)`;

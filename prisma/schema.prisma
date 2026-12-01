@@ -7,8 +7,11 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  // the running app logs in as labledger_app (least privilege)...
+  url       = env("DATABASE_URL")
+  // ...but schema changes (prisma db push) need the OWNER
+  directUrl = env("DATABASE_OWNER_URL")
 }
 
 enum Role {

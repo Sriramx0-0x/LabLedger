@@ -1,5 +1,5 @@
 import "server-only";
-import { db } from "./db";
+import type { StudentTx } from "./db";
 import { labScore } from "./marks";
 
 export const COLLEGE_TZ = "Asia/Kolkata";
@@ -30,16 +30,15 @@ export type CalendarNote = { id: string; date: string; text: string };
 export type CalendarData = { today: string; labs: CalendarLab[]; slots: CalendarSlot[]; notes: CalendarNote[] };
 
 /** Everything the student's desk calendar needs. Only this student's own data. */
-export async function calendarFor(studentId: string, batchId: string, year: number): Promise<CalendarData> {
-  const [sessions, slots, notes] = await Promise.all([
-    db.labSession.findMany({
-      where: { batchId, subject: { year } },
-      include: { subject: true, entries: { where: { studentId } } },
-      orderBy: { labNumber: "asc" },
-    }),
-    db.labSlot.findMany({ where: { batchId }, include: { subject: true } }),
-    db.studentNote.findMany({ where: { studentId }, orderBy: { createdAt: "asc" } }),
-  ]);
+export async function calendarFor(tx: StudentTx, studentId: string, batchId: string, year: number): Promise<CalendarData> {
+  // sequential, not Promise.all: one transaction = one connection, queries go one at a time
+  const sessions = await tx.labSession.findMany({
+    where: { batchId, subject: { year } },
+    include: { subject: true, entries: { where: { studentId } } },
+    orderBy: { labNumber: "asc" },
+  });
+  const slots = await tx.labSlot.findMany({ where: { batchId }, include: { subject: true } });
+  const notes = await tx.studentNote.findMany({ where: { studentId }, orderBy: { createdAt: "asc" } });
 
   const labs: CalendarLab[] = sessions.map((s) => {
     const e = s.entries[0];

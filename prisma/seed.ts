@@ -12,7 +12,8 @@ import { randomBytes } from "node:crypto";
 import { PrismaClient, type Stream } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
-const db = new PrismaClient();
+// The seed wipes and rebuilds data, so it runs as the OWNER (the app's own role can't).
+const db = new PrismaClient({ datasourceUrl: process.env.DATABASE_OWNER_URL ?? process.env.DATABASE_URL });
 
 const STREAMS: { stream: Stream; sections: string[]; code: string }[] = [
   { stream: "CSE", sections: ["A", "B", "C", "D", "E", "F", "G", "H"], code: "CS" },
