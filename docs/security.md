@@ -23,7 +23,7 @@ browser ─▶ headers (CSP, frame-ancestors, HSTS)            next.config.ts, s
 | 5 | Security headers | XSS (nonce CSP), clickjacking, camera abuse by embeds | `tests/unit/middleware.test.ts` |
 | 6 | Origin check | CSRF on `/api` POSTs (incl. same-site other-port apps) | `tests/unit/middleware.test.ts` |
 | 7 | Upload validation | memory floods, polyglot files, decompression bombs, GPS metadata, CSV formula injection | `tests/unit/uploads.test.ts` |
-| 8 | Backups | losing every mark (disk, mistake, ransomware) | each run restores into a throwaway DB and compares |
+| 8 | Backups (scripts ready, switched on at hosting) | losing every mark (disk, mistake, ransomware) | each run restores into a throwaway DB and compares |
 | 9 | DB roles + RLS | SQL injection / bugs reading other students' data; the app dropping tables or disabling triggers | "least privilege", "row-level security" |
 
 ## Database logins
@@ -36,18 +36,26 @@ browser ─▶ headers (CSP, frame-ancestors, HSTS)            next.config.ts, s
 
 After a restore onto a new server, run `pnpm db:sql` once: roles are server-wide, so `pg_dump` doesn't carry them.
 
-## Backups
+## Backups (set up on the server, NOT on a dev machine)
 
-- `pnpm backup` (also weekly via the systemd user timer in `ops/systemd/`, Sundays 02:00, catches up if the PC was off)
-- Encrypted to the PUBLIC key `ops/backup-public.asc`. The PRIVATE key was written once to `secrets/backup-private.asc`: **move it off this machine** (USB stick / password manager) and delete it here. Without it no backup can be read.
-- Restore: `pnpm backup:restore backups/<file>.gpg <private-key.asc>`: restores into a NEW database `labledger_restored` unless you name `labledger` and type `replace`. It decrypts first, so a wrong key never drops anything.
+Decision (2026-12-01): backups don't run on the developer's machine. They are switched on when
+LabLedger is hosted, so they live on / next to the server. The scripts are ready:
+
+1. On the server: `pnpm backup:keygen` (creates `ops/backup-public.asc` and `secrets/backup-private.asc`).
+   Move the PRIVATE key off the server (USB stick / password manager); without it no backup can be read.
+2. Set `BACKUP_OFFSITE` in `.env` (another disk or `user@host:/path`).
+3. Install the weekly timer from `ops/systemd/` (fix `WorkingDirectory`/`ExecStart` paths to the server's), or a system cron/systemd service.
+4. Run `pnpm backup` once by hand, then a restore drill: `pnpm backup:restore backups/<file>.gpg <private-key.asc>`.
+
+What each run does: `pg_dump` → restore into a throwaway database and compare row counts → encrypt
+with the public key → sha256 checksum → keep the newest 8 → copy off-site. The restore script decrypts
+first, so a wrong key never drops anything, and restores into a NEW database unless told otherwise.
 
 ## Before going live (in addition to docs/product.md)
 
 - [ ] HTTPS everywhere (HSTS is already sent in production; `secure` cookies already on in production)
 - [ ] Reverse proxy (nginx/Caddy) that OVERWRITES `X-Real-IP` / `X-Forwarded-For`, then set `TRUST_PROXY=1`. Until then the IP in the audit log and the per-IP login limit are best-effort (a client can fake the header). Per-account limits don't depend on it.
 - [ ] More than one app server → move rate-limit counters to Redis/Upstash (they're in memory now)
-- [ ] Set `BACKUP_OFFSITE` (another disk or `user@host:/path`), move the backup private key off the server, do one restore drill
-- [ ] `loginctl enable-linger $USER` so the backup timer runs even when nobody is logged in (or run it as a system service on the server)
+- [ ] Backups: follow the 4 steps in "Backups" above on the server (keygen, off-site target, timer, restore drill)
 - [ ] New random passwords for all three database logins on the server; `.env` never in git
 - [ ] Remove demo accounts and seed data

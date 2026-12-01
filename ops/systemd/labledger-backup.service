@@ -1,7 +1,8 @@
 [Unit]
 Description=LabLedger encrypted database backup (dump, restore test, encrypt, off-site copy)
 
+# Install on the SERVER at hosting time (not on a dev machine). Fix the two paths below first.
 [Service]
 Type=oneshot
-WorkingDirectory=/home/sriramx0_0x/Projects/elite-web-craft
-ExecStart=/usr/bin/bash /home/sriramx0_0x/Projects/elite-web-craft/scripts/backup.sh
+WorkingDirectory=/srv/labledger
+ExecStart=/usr/bin/bash /srv/labledger/scripts/backup.sh
