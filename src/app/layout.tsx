@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Caveat, Fraunces, JetBrains_Mono } from "next/font/google";
+import { Caveat, Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "sonner";
 import { PageTurn } from "@/components/motion/page-turn";
 import { SmoothScroll } from "@/components/motion/smooth-scroll";
@@ -9,10 +9,10 @@ import { DoodleBackground } from "@/components/shell/doodle-background";
 import "lenis/dist/lenis.css";
 import "./globals.css";
 
-const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", axes: ["SOFT", "WONK", "opsz"], display: "swap" });
-const bricolage = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bricolage", display: "swap" });
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
+// Handwriting only inside drawn illustrations (book loader, desk calendar), never in the UI.
 const caveat = Caveat({ subsets: ["latin"], variable: "--font-caveat", display: "swap" });
-const jetbrains = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "LabLedger", template: "%s · LabLedger" },
@@ -21,18 +21,14 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f2e9d6",
+  themeColor: "#f4f0e8",
   width: "device-width",
   initialScale: 1,
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html
-      lang="en"
-      className={`${fraunces.variable} ${bricolage.variable} ${caveat.variable} ${jetbrains.variable}`}
-      suppressHydrationWarning
-    >
+    <html lang="en" className={`${geist.variable} ${geistMono.variable} ${caveat.variable}`} suppressHydrationWarning>
       <head>
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: static, first-party pre-paint flag */}
         <script dangerouslySetInnerHTML={{ __html: loaderSeenScript }} />
@@ -50,7 +46,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           position="bottom-center"
           toastOptions={{
             classNames: {
-              toast: "!bg-paper-light !border-2 !border-ink !text-ink !rounded-xl !shadow-[3px_3px_0_var(--ink)] !font-sans",
+              toast: "!bg-paper-light !border !border-ink/10 !text-ink !rounded-xl !shadow-card-hover !font-sans",
             },
           }}
         />

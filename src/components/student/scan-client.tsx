@@ -108,13 +108,13 @@ export function ScanClient({
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-10 pt-24">
       <motion.section
-        initial={{ scale: 0.6, opacity: 0, rotate: -6 }}
-        animate={{ scale: 1, opacity: 1, rotate: -1.5 }}
+        initial={{ scale: 0.85, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
         transition={{ type: "spring", stiffness: 220, damping: 14 }}
-        className="relative rounded-3xl border-2 border-ink bg-moss p-6 text-primary-foreground shadow-[5px_5px_0_var(--ink)]"
+        className="relative rounded-3xl border border-ink/15 bg-moss p-6 text-primary-foreground shadow-card"
       >
         <CheckCircle size={44} weight="fill" className="text-marker" />
-        <p className="mt-2 font-hand text-2xl leading-none text-marker">you&apos;re in, {studentName}</p>
+        <p className="mt-2 eyebrow leading-none text-marker">you&apos;re in, {studentName}</p>
         <h1 className="mt-1 font-display text-4xl font-semibold leading-tight">Lab {labNumber} attendance marked</h1>
         <p className="mt-1 text-sm text-primary-foreground/80">
           {subject}
@@ -135,13 +135,13 @@ export function ScanClient({
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.3 + i * 0.1, type: "spring", stiffness: 260, damping: 24 }}
               className={cn(
-                "rounded-2xl border-2 border-ink bg-paper-light p-4 shadow-[3px_3px_0_var(--ink)]",
+                "rounded-2xl border border-ink/15 bg-paper-light p-4 shadow-card",
                 s?.status === "ACCEPTED" && "bg-[color-mix(in_oklab,var(--moss)_12%,var(--paper-light))]",
                 s?.status === "REJECTED" && "bg-[color-mix(in_oklab,var(--pen-red)_8%,var(--paper-light))]",
               )}
             >
               <div className="flex items-center gap-3">
-                <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border-2 border-ink bg-paper">
+                <span className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-ink/15 bg-paper">
                   <slot.Icon size={26} weight="duotone" className="text-pen" />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -165,7 +165,7 @@ export function ScanClient({
                       key="wait"
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
-                      className="flex items-center gap-1.5 font-hand text-lg text-ink-2"
+                      className="flex items-center gap-1.5 text-sm text-ink-2"
                     >
                       <CircleNotch className="animate-spin" /> reading…
                     </motion.span>
@@ -210,11 +210,7 @@ export function ScanClient({
 
       <AnimatePresence>
         {done && (
-          <motion.p
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mt-8 text-center font-hand text-3xl text-moss"
-          >
+          <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-8 text-center eyebrow text-moss">
             all done. you can put your phone away ✓
           </motion.p>
         )}
@@ -246,7 +242,7 @@ export function ScanClient({
               initial={{ y: 80, scale: 0.9 }}
               animate={{ y: 0, scale: 1 }}
               transition={{ type: "spring", stiffness: 260, damping: 20 }}
-              className="w-full max-w-sm rounded-3xl border-2 border-ink bg-paper-light p-7 text-center shadow-[6px_6px_0_var(--ink)]"
+              className="w-full max-w-sm rounded-3xl border border-ink/15 bg-paper-light p-7 text-center shadow-card"
             >
               <LockSimple size={44} weight="duotone" className="mx-auto text-redpen" />
               <h2 id="locked-title" className="mt-3 font-display text-3xl font-semibold">

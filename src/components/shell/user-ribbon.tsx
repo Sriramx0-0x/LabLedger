@@ -22,12 +22,12 @@ export function UserRibbon({ session }: { session: Session }) {
             <motion.button
               type="button"
               aria-label={`Signed in as ${session.name}. Open account menu`}
-              initial={{ y: -80 }}
-              animate={{ y: 0 }}
               whileHover={{ y: 6 }}
               whileTap={{ y: 10 }}
-              transition={{ type: "spring", stiffness: 260, damping: 16, delay: 0.4 }}
-              className="relative flex h-20 w-14 cursor-pointer flex-col items-center justify-end pb-5 text-primary-foreground outline-offset-4"
+              transition={{ type: "spring", stiffness: 260, damping: 16 }}
+              // Drop-in is CSS (fill: backwards only) so prefers-reduced-motion switches it off
+              // and it never fights Framer's hover transform afterwards.
+              className="relative flex h-20 w-14 cursor-pointer flex-col items-center justify-end pb-5 text-primary-foreground outline-offset-4 [animation:ribbon-drop_700ms_var(--ease-spring)_400ms_backwards]"
               style={{
                 background: session.role === "STUDENT" ? "var(--pen-red)" : "var(--pen-blue)",
                 clipPath: "polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%)",
@@ -38,7 +38,7 @@ export function UserRibbon({ session }: { session: Session }) {
           <span className="font-display text-lg font-semibold leading-none">{initials}</span>
         </PopoverTrigger>
         <PopoverContent align="end" sideOffset={8} className="w-64">
-          <p className="font-hand text-xl leading-none text-redpen">signed in as</p>
+          <p className="text-sm leading-none text-redpen">signed in as</p>
           <p className="font-display text-lg font-semibold">{session.name}</p>
           <p className="text-xs uppercase tracking-widest text-ink-3">{session.role.toLowerCase()}</p>
           <form action={logout} className="mt-2">

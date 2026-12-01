@@ -31,9 +31,9 @@ export function BatchPicker({
           initial={{ opacity: 0, y: 24, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ type: "spring", stiffness: 260, damping: 22, delay: 0.15 + i * 0.04 }}
-          className="overflow-hidden rounded-2xl border-2 border-ink bg-paper-light shadow-[4px_4px_0_var(--ink)]"
+          className="overflow-hidden rounded-2xl border border-ink/15 bg-paper-light shadow-card"
         >
-          <div className="flex items-end justify-between border-b-2 border-ink px-4 py-3">
+          <div className="flex items-end justify-between border-b border-ink/15 px-4 py-3">
             <span className="text-xs font-semibold uppercase tracking-widest text-ink-3">Section</span>
             <span className="font-display text-4xl font-semibold leading-none">{s.name}</span>
           </div>
@@ -54,7 +54,7 @@ export function BatchPicker({
                   {b.students} students · {b.labsHeld} labs
                 </span>
                 {b.reviews > 0 && (
-                  <span className="mt-1 inline-flex w-fit items-center gap-1 rounded-full border border-ink bg-marker px-2 py-0.5 text-[10px] font-bold uppercase">
+                  <span className="mt-1 inline-flex w-fit items-center gap-1 rounded-full border border-ink/15 bg-marker px-2 py-0.5 text-[10px] font-bold uppercase">
                     👁 {b.reviews} to check
                   </span>
                 )}

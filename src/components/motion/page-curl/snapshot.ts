@@ -14,7 +14,7 @@ import { type Context, createContext, domToCanvas } from "modern-screenshot";
 export type Snapshot = { canvas: HTMLCanvasElement; w: number; h: number };
 export type ContentShot = { page: HTMLCanvasElement; scrollY: number; scale: number; w: number; h: number };
 
-const PAPER = "#f2e9d6";
+const PAPER = "#f4f0e8";
 
 /* ---- doodle tiles, decoded once so composing stays synchronous ---- */
 const tiles = new Map<string, HTMLImageElement>();

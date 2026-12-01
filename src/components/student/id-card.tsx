@@ -146,7 +146,7 @@ export function IdCardFlat(props: IdCardProps) {
           </motion.button>
         </motion.div>
       </div>
-      <figcaption className="mt-5 flex items-center gap-1.5 font-hand text-lg text-ink-3">
+      <figcaption className="mt-5 flex items-center gap-1.5 text-sm text-ink-3">
         <ArrowsClockwise weight="bold" className="size-4" /> {flipped ? "tap to see the front" : "tap or swipe to see your marks"}
       </figcaption>
     </figure>
@@ -159,7 +159,7 @@ function Lanyard() {
     <div aria-hidden className="relative flex flex-col items-center" style={{ width: 80 }}>
       {/* strap rising out of view */}
       <div
-        className="relative h-24 w-7 overflow-hidden border-x border-ink/40"
+        className="relative h-24 w-7 overflow-hidden border-x border-ink/15"
         style={{
           background:
             "linear-gradient(90deg, #b01c1c 0 3px, #1f1e4d 3px, #2b2a66 30%, #3a3980 50%, #2b2a66 70%, #1f1e4d calc(100% - 3px), #b01c1c calc(100% - 3px))",

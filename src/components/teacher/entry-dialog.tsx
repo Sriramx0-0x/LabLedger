@@ -40,14 +40,14 @@ export function EntryDialog({
         <DialogHeader>
           <p className="font-mono text-xs tracking-widest text-ink-3">{row.usn}</p>
           <DialogTitle>
-            {row.name} · <span className="italic text-pen">Lab {lab.labNumber}</span>
+            {row.name} · <span className="text-pen">Lab {lab.labNumber}</span>
           </DialogTitle>
           <DialogDescription>Each mark is out of {maxMark}. Leave a box blank if there's no mark yet.</DialogDescription>
         </DialogHeader>
         <form action={action} className="space-y-5" data-focus-zone>
           <input type="hidden" name="sessionId" value={lab.id} />
           <input type="hidden" name="studentId" value={row.id} />
-          <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-ink bg-paper p-3">
+          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-ink/15 bg-paper p-3">
             <input type="hidden" name="present" value="off" />
             <input
               type="checkbox"
@@ -72,13 +72,13 @@ export function EntryDialog({
                     inputMode="decimal"
                     defaultValue={cell?.[f] ?? ""}
                     pattern="[0-9]*[.]?[0-9]*"
-                    className="h-12 w-full rounded-xl border-2 border-ink bg-paper-light px-3 text-center font-display text-2xl font-semibold outline-none transition-shadow focus-visible:shadow-[3px_3px_0_var(--pen-blue)]"
+                    className="h-12 w-full rounded-xl border border-ink/15 bg-paper-light px-3 text-center font-display text-2xl font-semibold outline-none transition-shadow focus-visible:shadow-card"
                   />
                 </label>
               );
             })}
           </div>
-          {state?.error && <p className="font-hand text-xl text-redpen">{state.error}</p>}
+          {state?.error && <p className="text-sm text-redpen">{state.error}</p>}
           <div className="flex gap-3">
             <Button type="button" variant="outline" className="flex-1" onClick={onClose}>
               Cancel

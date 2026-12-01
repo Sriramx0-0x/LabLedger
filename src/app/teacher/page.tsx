@@ -54,7 +54,7 @@ export default async function TeacherHome() {
             <Link
               key={s.id}
               href={`/teacher/${s.code.toLowerCase()}`}
-              className="group relative block rounded-r-3xl rounded-l-lg border-2 border-ink p-7 text-primary-foreground shadow-[5px_5px_0_var(--ink)] transition-[transform,box-shadow] duration-300 ease-[var(--ease-spring)] hover:-translate-y-2 hover:rotate-0 hover:shadow-[8px_10px_0_var(--ink)]"
+              className="group relative block rounded-r-3xl rounded-l-lg border border-ink/15 p-7 text-primary-foreground shadow-card transition-[transform,box-shadow] duration-300 ease-[var(--ease-spring)] hover:-translate-y-2 hover:shadow-card-hover"
               style={{
                 background: i % 2 ? "linear-gradient(150deg,#7a3b2e,#3e1f1a)" : "linear-gradient(150deg,var(--pen-blue),#1e2a44)",
                 rotate: i % 2 ? "1.2deg" : "-1.2deg",
@@ -69,7 +69,7 @@ export default async function TeacherHome() {
                 <h2 className="mt-10 font-display text-3xl font-semibold leading-tight">{s.name}</h2>
                 <p className="mt-1 text-sm text-primary-foreground/75">{YEAR_LABEL(s.year)}</p>
                 {(reviewsBySubject.get(s.id) ?? 0) > 0 && (
-                  <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-ink bg-marker px-2.5 py-0.5 text-xs font-bold text-ink">
+                  <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-marker px-2.5 py-0.5 text-xs font-bold text-ink">
                     👁 {reviewsBySubject.get(s.id)} {reviewsBySubject.get(s.id) === 1 ? "mark" : "marks"} to check
                   </p>
                 )}

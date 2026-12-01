@@ -27,7 +27,7 @@ export function DayPanel({
 
   if (!date || !info)
     return (
-      <p className="rounded-2xl border-2 border-dashed border-ink/40 p-6 text-center font-hand text-xl text-ink-3">
+      <p className="rounded-2xl border border-dashed border-ink/15 p-6 text-center text-sm text-ink-3">
         Pick a day to see its labs and notes.
       </p>
     );
@@ -49,7 +49,7 @@ export function DayPanel({
       animate={{ opacity: 1, x: 0, rotate: 0.6 }}
       transition={{ type: "spring", stiffness: 260, damping: 24 }}
       aria-label={`Details for ${longDate(date)}`}
-      className="ruled relative rounded-2xl border-2 border-ink bg-paper-light py-5 pl-14 pr-5 shadow-[5px_5px_0_var(--ink)]"
+      className="ruled relative rounded-2xl border border-ink/15 bg-paper-light py-5 pl-14 pr-5 shadow-card"
       data-focus-zone
     >
       <h3 className="font-display text-2xl font-semibold leading-tight">{longDate(date)}</h3>
@@ -84,7 +84,7 @@ export function DayPanel({
             </span>
           </li>
         ))}
-        {info.labs.length === 0 && info.planned.length === 0 && <li className="font-hand text-lg text-ink-3">no lab this day</li>}
+        {info.labs.length === 0 && info.planned.length === 0 && <li className="text-sm text-ink-3">no lab this day</li>}
       </ul>
       {info.planned.length > 0 && (
         <p className="mt-1 text-[11px] text-ink-3">Planned labs follow your batch&apos;s weekly slot. Holidays or events can move them.</p>
@@ -144,19 +144,19 @@ export function DayPanel({
           maxLength={280}
           rows={2}
           placeholder="Add a note, e.g. bring record for signature"
-          className="w-full resize-none rounded-xl border-2 border-ink/80 bg-paper-light px-3 py-2 text-sm outline-none transition-shadow placeholder:text-ink-3 focus-visible:shadow-[3px_3px_0_var(--pen-blue)]"
+          className="w-full resize-none rounded-xl border border-ink/15 bg-paper-light px-3 py-2 text-sm outline-none transition-shadow placeholder:text-ink-3 focus-visible:shadow-card"
         />
         <div className="mt-2 flex items-center justify-between gap-3">
           <span className="font-mono text-[10px] text-ink-3">{text.length}/280</span>
           <button
             type="submit"
             disabled={pending || !text.trim()}
-            className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border-2 border-ink bg-pen px-3 text-sm font-semibold text-primary-foreground shadow-[2px_2px_0_var(--ink)] transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-ink/15 bg-pen px-3 text-sm font-semibold text-primary-foreground shadow-card transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {pending ? <CircleNotch className="animate-spin" /> : null} Pin note
           </button>
         </div>
-        {error && <p className="mt-1 font-hand text-lg text-redpen">{error}</p>}
+        {error && <p className="mt-1 text-sm text-redpen">{error}</p>}
       </form>
     </motion.section>
   );

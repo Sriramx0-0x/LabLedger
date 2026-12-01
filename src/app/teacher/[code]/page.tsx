@@ -28,15 +28,15 @@ export default async function ChooseYear({ params }: { params: Promise<{ code: s
           const offered = y === subject.year;
           const inner = (
             <>
-              <span className="font-hand text-2xl text-redpen">{YEAR_WORD(y).toLowerCase()}</span>
+              <span className="eyebrow text-pen">{YEAR_WORD(y).toLowerCase()}</span>
               <span className="mt-auto font-display text-7xl font-semibold leading-none">{y}</span>
               <span className="mt-2 text-sm text-ink-2">{offered ? `${total(y)} students` : "not offered"}</span>
             </>
           );
           const cls = cn(
-            "flex aspect-[3/4] flex-col rounded-2xl border-2 border-ink bg-paper-light p-5 shadow-[4px_4px_0_var(--ink)]",
+            "flex aspect-[3/4] flex-col rounded-2xl border border-ink/15 bg-paper-light p-5 shadow-card",
             offered
-              ? "transition-[transform,box-shadow] duration-300 ease-[var(--ease-spring)] hover:-translate-y-2 hover:-rotate-2 hover:shadow-[7px_9px_0_var(--ink)]"
+              ? "transition-[transform,box-shadow] duration-300 ease-[var(--ease-spring)] hover:-translate-y-2 hover:shadow-card-hover"
               : "cursor-not-allowed border-dashed opacity-45 shadow-none",
           );
           return offered ? (

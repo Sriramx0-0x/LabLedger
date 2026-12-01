@@ -45,7 +45,7 @@ export function ReviewDialog({ queue, maxMark, onClose }: { queue: QueueItem[]; 
             </span>
           </p>
           <DialogTitle>
-            {item?.name} · <span className="italic text-pen">Lab {item?.labNumber}</span>{" "}
+            {item?.name} · <span className="text-pen">Lab {item?.labNumber}</span>{" "}
             <span className="text-ink-3">{item?.kind === "RECORD" ? "record" : "test"}</span>
           </DialogTitle>
           <DialogDescription className="font-mono">{item?.usn}</DialogDescription>
@@ -107,7 +107,7 @@ function ReviewBody({ item, maxMark, onDone }: { item: QueueItem; maxMark: numbe
     >
       {/* the photo, zoomed to the mark */}
       <div>
-        <div className="relative aspect-[4/3] overflow-hidden rounded-xl border-2 border-ink bg-ink">
+        <div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-ink/15 bg-ink">
           <div
             className="absolute left-1/2 top-1/2 transition-transform duration-500 ease-[var(--ease-out)]"
             style={{ width: `${zoom * 100}%`, transform: `translate(${-cx * 100}%, ${-cy * 100}%)` }}
@@ -175,8 +175,8 @@ function ReviewBody({ item, maxMark, onDone }: { item: QueueItem; maxMark: numbe
                 aria-pressed={mark === n}
                 onClick={() => setMark(n)}
                 className={cn(
-                  "h-12 flex-1 cursor-pointer rounded-xl border-2 border-ink font-display text-xl font-semibold transition-all duration-150 ease-[var(--ease-spring)] hover:-translate-y-0.5",
-                  mark === n ? "scale-105 bg-pen text-primary-foreground shadow-[2px_2px_0_var(--ink)]" : "bg-paper-light",
+                  "h-12 flex-1 cursor-pointer rounded-xl border border-ink/15 font-display text-xl font-semibold transition-all duration-150 ease-[var(--ease-spring)] hover:-translate-y-0.5",
+                  mark === n ? "scale-105 bg-pen text-primary-foreground shadow-card" : "bg-paper-light",
                   item.guess === n && mark !== n && "ring-2 ring-marker ring-offset-1",
                 )}
               >
@@ -195,7 +195,7 @@ function ReviewBody({ item, maxMark, onDone }: { item: QueueItem; maxMark: numbe
               maxLength={200}
               rows={2}
               placeholder="Optional note to the student, e.g. 'Photo is blurry, retake in better light'"
-              className="w-full resize-none rounded-xl border-2 border-ink/80 bg-paper-light px-3 py-2 text-sm outline-none focus-visible:shadow-[3px_3px_0_var(--pen-blue)]"
+              className="w-full resize-none rounded-xl border border-ink/15 bg-paper-light px-3 py-2 text-sm outline-none focus-visible:shadow-card"
             />
             <div className="flex gap-2">
               <Button variant="outline" className="flex-1" onClick={() => setRetake(false)} disabled={pending}>

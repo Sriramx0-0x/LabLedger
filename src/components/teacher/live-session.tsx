@@ -1,11 +1,10 @@
 "use client";
 /**
  * The teacher's QR screen: meant for the lab projector or monitor.
- * - QR rotates every WINDOW seconds (countdown ring shows when)
- * - polling = heartbeat; leaving this screen locks the lab for students in ~15 s
- * - live roster fills as students scan and their sheets are read
- * - Screen Wake Lock keeps the display awake while the lab is open (it would
- *   otherwise dim and sleep, and a sleeping screen ends the lab for students)
+ * - one QR for the whole lab; it stops working when End lab is pressed
+ * - live roster fills as students scan and their sheets are read (polled)
+ * - Screen Wake Lock keeps the display awake while the lab is open, so the
+ *   QR stays visible on the projector
  */
 import { ArrowLeft, Camera, CheckCircle, CircleNotch, Eye, Lightbulb, Stop, XCircle } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -24,7 +23,7 @@ type SheetInfo = {
   reason: string | null;
 } | null;
 type RosterRow = { id: string; usn: string; name: string; present: boolean; scannedAt: string | null; record: SheetInfo; test: SheetInfo };
-type Live = { status: "OPEN"; token: string; refreshIn: number; roster: RosterRow[] } | { status: "CLOSED" };
+type Live = { status: "OPEN"; token: string; roster: RosterRow[] } | { status: "CLOSED" };
 
 const POLL_MS = 3000;
 
@@ -33,7 +32,6 @@ export function LiveSession({
   labNumber,
   subject,
   group,
-  windowSeconds,
   back,
   initiallyOpen,
 }: {
@@ -41,13 +39,11 @@ export function LiveSession({
   labNumber: number;
   subject: string;
   group: string;
-  windowSeconds: number;
   back: string;
   initiallyOpen: boolean;
 }) {
   const [live, setLive] = useState<Live | null>(null);
   const [origin, setOrigin] = useState("");
-  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => setOrigin(window.location.origin), []);
 
@@ -71,16 +67,6 @@ export function LiveSession({
     };
   }, [id, initiallyOpen]);
 
-  // countdown ring, re-synced on every poll
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, []);
-  const [syncedAt, setSyncedAt] = useState(() => Date.now());
-  useEffect(() => setSyncedAt(Date.now()), [live]);
-  const remaining = live?.status === "OPEN" ? Math.max(0, live.refreshIn - (now - syncedAt)) : 0;
-  const progress = remaining / (windowSeconds * 1000);
-
   const roster = live?.status === "OPEN" ? live.roster : [];
   const present = roster.filter((r) => r.present).length;
   const toCheck = roster.filter((r) => r.record?.status === "NEEDS_REVIEW" || r.test?.status === "NEEDS_REVIEW").length;
@@ -91,7 +77,7 @@ export function LiveSession({
   if (live?.status === "CLOSED") {
     return (
       <main className="relative mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center px-4 text-center">
-        <p className="font-hand text-3xl text-redpen">closed</p>
+        <p className="eyebrow text-pen">closed</p>
         <h1 className="font-display text-5xl font-semibold">Lab {labNumber} has ended</h1>
         <p className="mt-3 text-ink-2">Students can no longer scan in or submit sheets.</p>
         <Link href={back} className={cn(buttonVariants({ size: "lg" }), "mt-8")}>
@@ -104,33 +90,16 @@ export function LiveSession({
   return (
     <main className="relative mx-auto grid min-h-dvh w-full max-w-[88rem] items-center gap-10 px-4 pb-12 pt-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:px-10">
       <section className="flex flex-col items-center text-center">
-        <p className="font-hand text-3xl text-redpen -rotate-2">scan to sign in for</p>
+        <p className="eyebrow text-pen">scan to sign in for</p>
         <h1 className="font-display text-[clamp(3rem,2rem+4vw,6rem)] font-semibold leading-none">
-          Lab <span className="italic text-pen">{labNumber}</span>
+          Lab <span className="text-pen">{labNumber}</span>
         </h1>
         <p className="mt-2 text-ink-2">
           {subject} · {group}
         </p>
 
         <div className="relative mt-8">
-          {/* countdown ring */}
-          <svg viewBox="0 0 100 100" className="absolute -inset-5 size-[calc(100%+2.5rem)] -rotate-90" aria-hidden>
-            <circle cx="50" cy="50" r="48" fill="none" stroke="var(--rule)" strokeWidth="1.2" />
-            <circle
-              cx="50"
-              cy="50"
-              r="48"
-              fill="none"
-              stroke="var(--pen-blue)"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              pathLength={1}
-              strokeDasharray="1"
-              strokeDashoffset={1 - progress}
-              style={{ transition: "stroke-dashoffset 250ms linear" }}
-            />
-          </svg>
-          <div className="relative rounded-3xl border-2 border-ink bg-paper-light p-5 shadow-[6px_6px_0_var(--ink)]">
+          <div className="relative rounded-3xl border border-ink/15 bg-paper-light p-5 shadow-card">
             <AnimatePresence mode="popLayout">
               {url ? (
                 <motion.div
@@ -150,9 +119,7 @@ export function LiveSession({
             </AnimatePresence>
           </div>
         </div>
-        <p className="mt-8 font-mono text-sm text-ink-3">
-          new code in {Math.ceil(remaining / 1000)}s · the lab stays open while this screen is open
-        </p>
+        <p className="mt-8 text-sm text-ink-3">One code for the whole lab. It stops working when you end the lab.</p>
         {awake === "on" && (
           <p className="mt-1 flex items-center gap-1.5 text-xs text-moss">
             <Lightbulb weight="fill" /> screen stays on while the lab is open
@@ -180,15 +147,15 @@ export function LiveSession({
         {toCheck > 0 && (
           <Link
             href={back}
-            className="mt-4 inline-flex items-center gap-2 rounded-full border-2 border-ink bg-marker px-4 py-1.5 text-sm font-semibold"
+            className="mt-4 inline-flex items-center gap-2 rounded-full border border-ink/15 bg-marker px-4 py-1.5 text-sm font-semibold"
           >
             <Eye weight="duotone" /> {toCheck} {toCheck === 1 ? "mark needs" : "marks need"} your check: review in the ledger
           </Link>
         )}
       </section>
 
-      <section aria-label="Who's in" className="rounded-3xl border-2 border-ink bg-paper-light shadow-[5px_5px_0_var(--ink)]">
-        <header className="flex items-end justify-between border-b-2 border-ink px-6 py-4">
+      <section aria-label="Who's in" className="rounded-3xl border border-ink/15 bg-paper-light shadow-card">
+        <header className="flex items-end justify-between border-b border-ink/15 px-6 py-4">
           <h2 className="font-display text-2xl font-semibold">Who&apos;s in</h2>
           <p className="font-display text-3xl font-semibold">
             <motion.span
@@ -213,12 +180,12 @@ export function LiveSession({
                 (r.record?.status === "NEEDS_REVIEW" || r.test?.status === "NEEDS_REVIEW") &&
                   "shadow-[inset_0_0_0_999px_color-mix(in_oklab,var(--marker)_45%,transparent)]",
               )}
-              animate={r.present ? { backgroundColor: ["#e6efd9", "#faf5ea"] } : {}}
+              animate={r.present ? { backgroundColor: ["#e6efd9", "#fcfbf8"] } : {}}
               transition={{ duration: 1.2 }}
             >
               <span
                 className={cn(
-                  "flex size-7 shrink-0 items-center justify-center rounded-full border-2",
+                  "flex size-7 shrink-0 items-center justify-center rounded-full border",
                   r.present ? "border-moss bg-moss text-primary-foreground" : "border-dashed border-ink-3",
                 )}
               >
@@ -248,7 +215,7 @@ function SheetBadge({ label, s }: { label: string; s: SheetInfo }) {
   const map = {
     PROCESSING: { cls: "border-ink-3 text-ink-2", Icon: CircleNotch, text: "…" },
     ACCEPTED: { cls: "border-moss bg-moss/15 text-moss", Icon: CheckCircle, text: String(s.readMark ?? "") },
-    NEEDS_REVIEW: { cls: "border-ink bg-marker text-ink", Icon: Eye, text: "check" },
+    NEEDS_REVIEW: { cls: "border-ink/15 bg-marker text-ink", Icon: Eye, text: "check" },
     REJECTED: { cls: "border-redpen bg-redpen/10 text-redpen", Icon: XCircle, text: "!" },
   }[s.status];
   return (

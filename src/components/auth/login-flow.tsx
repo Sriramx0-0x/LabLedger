@@ -152,9 +152,9 @@ export function LoginFlow({ next, initialRole, scanning }: { next?: string; init
         animate={{ opacity: opening ? 0.35 : 1, scale: opening ? 0.98 : 1 }}
         transition={{ duration: 0.3 }}
       >
-        <p className="font-hand text-2xl text-redpen -rotate-2">{scanning ? "one step before you scan in" : "welcome to"}</p>
+        <p className="eyebrow text-pen">{scanning ? "one step before you scan in" : "welcome to"}</p>
         <h1 className="font-display text-[clamp(2.8rem,1.8rem+5vw,5.5rem)] font-semibold leading-none">
-          Lab<span className="italic text-pen">Ledger</span>
+          Lab<span className="text-pen">Ledger</span>
         </h1>
         <p className="mx-auto mt-3 max-w-[46ch] text-ink-2">
           {scanning
@@ -185,7 +185,7 @@ export function LoginFlow({ next, initialRole, scanning }: { next?: string; init
                 layoutId={`sheet-${role}`}
                 transition={LAUNCH}
                 style={{ borderRadius: RADIUS }}
-                className="ruled relative overflow-hidden border-2 border-ink bg-paper-light shadow-[6px_6px_0_var(--ink)]"
+                className="ruled relative overflow-hidden border border-ink/15 bg-paper-light shadow-card"
                 data-focus-zone
               >
                 <span aria-hidden className="absolute inset-y-0 left-0 w-3" style={{ background: ROLES[role].color }} />
@@ -199,14 +199,14 @@ export function LoginFlow({ next, initialRole, scanning }: { next?: string; init
                     <button
                       type="button"
                       onClick={goBack}
-                      className="group inline-flex cursor-pointer items-center gap-2 rounded-full border-2 border-ink bg-paper-light py-1 pl-1 pr-3.5 text-sm font-semibold shadow-[2px_2px_0_var(--ink)] transition-transform duration-150 hover:-translate-x-0.5 active:translate-x-0 active:translate-y-px active:shadow-none"
+                      className="group inline-flex cursor-pointer items-center gap-2 rounded-full border border-ink/15 bg-paper-light py-1 pl-1 pr-3.5 text-sm font-semibold shadow-card transition-transform duration-150 hover:-translate-x-0.5 active:translate-x-0 active:translate-y-px active:shadow-none"
                     >
                       <span className="flex size-7 items-center justify-center rounded-full bg-ink text-paper-light transition-transform group-hover:-translate-x-0.5">
                         <ArrowLeft weight="bold" size={14} />
                       </span>
                       Not a {ROLES[role].title.toLowerCase()}? Go back
                     </button>
-                    <kbd className="hidden rounded border border-ink/40 px-1.5 py-0.5 font-mono text-[10px] text-ink-3 sm:inline">Esc</kbd>
+                    <kbd className="hidden rounded border border-ink/15 px-1.5 py-0.5 font-mono text-[10px] text-ink-3 sm:inline">Esc</kbd>
                   </div>
                   <h2 className="font-display text-3xl font-semibold">{ROLES[role].title} sign in</h2>
 
@@ -253,7 +253,7 @@ export function LoginFlow({ next, initialRole, scanning }: { next?: string; init
                           initial={{ opacity: 0, y: -6, rotate: -1 }}
                           animate={{ opacity: 1, y: 0, rotate: 0, x: [0, -6, 6, -3, 0] }}
                           exit={{ opacity: 0 }}
-                          className="font-hand text-xl leading-tight text-redpen"
+                          className="text-sm leading-tight text-redpen"
                         >
                           {state.error}
                         </motion.p>
@@ -350,7 +350,7 @@ function Book({
         {/* back board + the inside page that grows into the form */}
         <motion.span
           aria-hidden
-          className="absolute inset-0 rounded-r-3xl rounded-l-lg border-2 border-ink bg-ink shadow-[6px_6px_0_var(--ink)] [outline:1px_solid_transparent]"
+          className="absolute inset-0 rounded-r-3xl rounded-l-lg border border-ink/15 bg-ink shadow-card [outline:1px_solid_transparent]"
           style={{ z: live3d ? -2 : 0 }}
           initial={returning ? { opacity: 0 } : false}
           animate={{ opacity: opening ? [1, 1, 0] : 1 }}
@@ -360,10 +360,10 @@ function Book({
           layoutId={`sheet-${role}`}
           transition={LAUNCH}
           style={{ borderRadius: RADIUS }}
-          className="ruled absolute inset-[6px] left-[10px] overflow-hidden border-2 border-ink bg-paper-light [outline:1px_solid_transparent]"
+          className="ruled absolute inset-[6px] left-[10px] overflow-hidden border border-ink/15 bg-paper-light [outline:1px_solid_transparent]"
         >
           <span aria-hidden className="absolute inset-y-0 left-0 w-3" style={{ background: R.color }} />
-          <span className="absolute left-16 top-10 font-hand text-2xl text-ink-3">{R.title.toLowerCase()} sign in…</span>
+          <span className="absolute left-16 top-10 eyebrow text-ink-3">{R.title.toLowerCase()} sign in…</span>
         </motion.div>
 
         {/* cover, hinged on the spine */}
@@ -382,7 +382,7 @@ function Book({
         >
           <motion.span
             {...faceFade}
-            className="absolute inset-0 flex flex-col justify-between overflow-hidden rounded-r-3xl rounded-l-lg border-2 border-ink p-7 text-primary-foreground [outline:1px_solid_transparent]"
+            className="absolute inset-0 flex flex-col justify-between overflow-hidden rounded-r-3xl rounded-l-lg border border-ink/15 p-7 text-primary-foreground [outline:1px_solid_transparent]"
             style={{
               background: `linear-gradient(150deg, ${R.color}, color-mix(in oklab, ${R.color} 55%, #1f1a14))`,
               backfaceVisibility: "hidden",
@@ -399,7 +399,7 @@ function Book({
               animate={{ x: opening ? "120%" : "-120%" }}
               transition={{ duration: 0.45 }}
             />
-            <span className="pl-4 font-hand text-2xl text-marker">sign in as</span>
+            <span className="pl-4 eyebrow text-marker">sign in as</span>
             <span className="pl-4">
               <R.Icon
                 size={52}
@@ -417,7 +417,7 @@ function Book({
           <motion.span
             {...faceFade}
             aria-hidden
-            className="absolute inset-0 rounded-l-3xl rounded-r-lg border-2 border-ink [outline:1px_solid_transparent]"
+            className="absolute inset-0 rounded-l-3xl rounded-r-lg border border-ink/15 [outline:1px_solid_transparent]"
             style={{
               backfaceVisibility: "hidden",
               transform: "rotateY(180deg)",
@@ -434,16 +434,16 @@ function Book({
 function DemoNote({ role, hidden }: { role: Role; hidden: boolean }) {
   return (
     <motion.aside
-      initial={{ opacity: 0, rotate: 8, y: 20 }}
-      animate={hidden ? { opacity: 0, y: 10 } : { opacity: 1, rotate: 3, y: 0 }}
+      initial={{ opacity: 0, y: 20 }}
+      animate={hidden ? { opacity: 0, y: 10 } : { opacity: 1, y: 0 }}
       transition={hidden ? { duration: 0.12 } : { ...spring, delay: 0.55 }}
-      className="mx-auto mt-6 w-fit max-w-xs rounded-sm bg-marker/90 px-4 py-3 font-hand text-lg leading-snug text-ink shadow-[2px_4px_10px_rgb(0_0_0/0.15)]"
+      className="mx-auto mt-6 w-fit max-w-xs rounded-lg border border-ink/10 bg-paper-light/90 px-4 py-2.5 text-xs leading-snug text-ink-2 shadow-card"
     >
-      demo login:{" "}
+      Demo login:{" "}
       {role === "TEACHER" ? (
-        <span className="font-mono text-sm">teacher@labledger.dev / teacher123</span>
+        <span className="font-mono text-ink">teacher@labledger.dev / teacher123</span>
       ) : (
-        <span className="font-mono text-sm">1LL26CS001 / student123</span>
+        <span className="font-mono text-ink">1LL26CS001 / student123</span>
       )}
     </motion.aside>
   );

@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { LiveSession } from "@/components/teacher/live-session";
 import { STREAM_LABEL, STREAM_SLUG } from "@/lib/college";
 import { db } from "@/lib/db";
-import { WINDOW_SECONDS } from "@/lib/qr-token";
 import { requireTeacher } from "@/lib/teacher";
 
 export const metadata: Metadata = { title: "Live lab" };
@@ -25,7 +24,6 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       labNumber={s.labNumber}
       subject={s.subject.name}
       group={`${STREAM_LABEL[sec.stream]} ${sec.name} · Batch ${s.batch.number}`}
-      windowSeconds={WINDOW_SECONDS}
       back={back}
       initiallyOpen={s.status === "OPEN"}
     />

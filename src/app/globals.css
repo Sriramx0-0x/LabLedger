@@ -24,10 +24,15 @@
   --color-tier-avg: var(--tier-avg);
   --color-tier-good: var(--tier-good);
 
-  --font-display: var(--font-fraunces), "Iowan Old Style", Georgia, serif;
-  --font-sans: var(--font-bricolage), system-ui, sans-serif;
+  --font-display: var(--font-geist), system-ui, sans-serif;
+  --font-sans: var(--font-geist), system-ui, sans-serif;
   --font-hand: var(--font-caveat), "Comic Sans MS", cursive;
-  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  /* Soft, layered depth for cards and raised controls (replaces the old hard ink offsets). */
+  --shadow-card: 0 1px 2px rgb(28 25 20 / 0.05), 0 1px 1px rgb(28 25 20 / 0.03), 0 8px 24px -12px rgb(28 25 20 / 0.12);
+  --shadow-card-hover: 0 1px 2px rgb(28 25 20 / 0.06), 0 4px 8px -2px rgb(28 25 20 / 0.06), 0 16px 32px -12px rgb(28 25 20 / 0.18);
+  --color-rule-strong: var(--rule-strong);
   --font-heading: var(--font-display);
 
   /* shadcn semantic aliases */
@@ -71,17 +76,13 @@
   body {
     @apply bg-paper text-ink font-sans antialiased;
     min-height: 100dvh;
-    font-feature-settings: "ss01", "ss02";
     text-rendering: optimizeLegibility;
   }
   h1,
   h2,
   h3 {
     font-family: var(--font-display);
-    font-variation-settings:
-      "SOFT" 100,
-      "WONK" 1;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
     text-wrap: balance;
   }
   p {
@@ -92,11 +93,30 @@
     color: var(--ink);
   }
 
-  /* One focus language for every element: a double fountain-pen ring. */
+  /* One focus language for every element. */
   :focus-visible {
     outline: 2px solid var(--pen-blue);
-    outline-offset: 3px;
+    outline-offset: 2px;
     border-radius: 6px;
+  }
+}
+
+/* Small section label above a heading (replaces the old handwritten notes). */
+@utility eyebrow {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+@keyframes ribbon-drop {
+  from {
+    transform: translateY(-80px);
+  }
+  to {
+    transform: translateY(0);
   }
 }
 

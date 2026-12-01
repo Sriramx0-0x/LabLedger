@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { msUntilNextWindow, tokenFor } from "@/lib/qr-token";
+import { tokenFor } from "@/lib/qr-token";
 import { getSession } from "@/lib/session";
 
 /**
- * Teacher QR screen polls this every few seconds. Each call is also the
- * heartbeat that keeps the lab open; if polling stops (tab closed, laptop
- * asleep) the lab locks for students within 15 s.
+ * Teacher QR screen polls this every few seconds for the roster. The QR token
+ * is fixed for the whole session; only End lab closes the lab.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -40,5 +39,5 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     };
   });
 
-  return NextResponse.json({ status: "OPEN", token: tokenFor(s.secret), refreshIn: msUntilNextWindow(), roster });
+  return NextResponse.json({ status: "OPEN", token: tokenFor(s.secret), roster });
 }

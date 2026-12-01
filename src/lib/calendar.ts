@@ -55,7 +55,7 @@ export async function calendarFor(studentId: string, batchId: string, year: numb
   });
 
   return {
-    today: dayKey(new Date()),
+    today: dayKey(clockNow()),
     labs,
     slots: slots.map((sl) => {
       const held = sessions.filter((s) => s.subjectId === sl.subjectId);
@@ -71,4 +71,15 @@ export async function calendarFor(studentId: string, batchId: string, year: numb
     }),
     notes: notes.map((n) => ({ id: n.id, date: n.date, text: n.text })),
   };
+}
+
+/**
+ * "Now" for the calendar. Visual tests pin it with LABLEDGER_TODAY=YYYY-MM-DD so
+ * screenshots don't change every day. Ignored in production: real users always
+ * get the real date.
+ */
+function clockNow() {
+  const pinned = process.env.LABLEDGER_TODAY;
+  if (process.env.NODE_ENV !== "production" && pinned && /^\d{4}-\d{2}-\d{2}$/.test(pinned)) return new Date(`${pinned}T12:00:00+05:30`);
+  return new Date();
 }

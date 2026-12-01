@@ -41,8 +41,8 @@ export function ClassStats({ rows, maxMark }: { rows: LedgerRow[]; maxMark: numb
           initial={{ opacity: 0, y: 16, scale: 0.94 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ type: "spring", stiffness: 280, damping: 22, delay: 0.25 + i * 0.06 }}
-          whileHover={{ y: -4, rotate: i % 2 ? 0.8 : -0.8 }}
-          className="group relative overflow-hidden rounded-2xl border-2 border-ink bg-paper-light p-4 shadow-[3px_3px_0_var(--ink)]"
+          whileHover={{ y: -3 }}
+          className="group relative overflow-hidden rounded-2xl border border-ink/15 bg-paper-light p-4 shadow-card"
           tabIndex={0}
         >
           <span aria-hidden className="absolute inset-x-0 top-0 h-1.5" style={{ background: s.color }} />
@@ -53,7 +53,7 @@ export function ClassStats({ rows, maxMark }: { rows: LedgerRow[]; maxMark: numb
             {s.value} <span className="font-sans text-sm font-medium text-ink-3">{s.unit}</span>
           </p>
           {s.names && s.names.length > 0 && (
-            <p className="mt-2 line-clamp-2 font-hand text-lg leading-tight text-ink-2">
+            <p className="mt-2 line-clamp-2 text-sm leading-tight text-ink-2">
               {s.names
                 .slice(0, 3)
                 .map((r) => r.name.split(" ")[0])

@@ -75,7 +75,7 @@ export default async function ChooseSection({ params }: { params: Promise<{ code
                 {st.label}
               </h2>
               <span className="h-px flex-1 bg-rule" />
-              <span className="font-hand text-xl text-ink-3">{st.sections.length} sections</span>
+              <span className="text-sm text-ink-3">{st.sections.length} sections</span>
             </div>
             <BatchPicker stream={st.label} sections={st.sections} maxMark={subject.maxMark} />
           </section>

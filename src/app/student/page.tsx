@@ -146,17 +146,13 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
           className="grid items-center gap-x-10 gap-y-6 pt-20 lg:grid-cols-[minmax(0,1fr)_360px_minmax(0,1fr)] lg:pt-0"
         >
           <header className="text-center lg:pb-16 lg:text-left">
-            <h1 className="leading-[0.9]">
-              <span className="block -rotate-2 font-hand text-[clamp(2.6rem,1.8rem+2.6vw,4.2rem)] text-redpen">hey</span>
-              <span className="block break-words font-display font-semibold tracking-tight text-ink" style={{ fontSize: nameSize }}>
+            <h1 className="leading-[0.95]">
+              <span className="mb-3 block eyebrow text-pen">Welcome back</span>
+              <span className="block break-words font-display font-semibold tracking-[-0.04em] text-ink" style={{ fontSize: nameSize }}>
                 {first}
-                <span className="text-pen">.</span>
               </span>
             </h1>
-            <p className="mt-4 font-hand text-2xl leading-none text-ink-3">
-              this is your <span className="text-pen">lab book</span>
-            </p>
-            <p className="mt-2 text-sm text-ink-2">
+            <p className="mt-4 text-sm text-ink-2">
               {STREAM_LABEL[section.stream]} {section.name} · Batch {student.batch.number} · {YEAR_LABEL(section.year)}
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3 lg:justify-start">

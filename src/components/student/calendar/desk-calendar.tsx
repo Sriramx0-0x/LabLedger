@@ -240,7 +240,7 @@ export function DeskCalendar({
         type="button"
         onClick={close}
         aria-label="Close calendar"
-        className="chrome fixed right-4 top-4 z-10 flex size-11 cursor-pointer items-center justify-center rounded-full border-2 border-ink bg-paper-light shadow-[3px_3px_0_var(--ink)] sm:right-8 sm:top-6"
+        className="chrome fixed right-4 top-4 z-10 flex size-11 cursor-pointer items-center justify-center rounded-full border border-ink/15 bg-paper-light shadow-card sm:right-8 sm:top-6"
         style={{ opacity: 0 }}
       >
         <X weight="bold" size={20} />
@@ -251,7 +251,7 @@ export function DeskCalendar({
 }
 
 const CONTROL =
-  "flex h-11 cursor-pointer items-center gap-2 rounded-xl border-2 border-ink bg-paper-light px-4 text-sm font-semibold shadow-[3px_3px_0_var(--ink)] transition-transform hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none";
+  "flex h-11 cursor-pointer items-center gap-2 rounded-lg border border-ink/15 bg-paper-light px-4 text-sm font-medium shadow-card transition-transform hover:-translate-y-0.5 active:translate-y-0.5";
 
 /** Holds the tent's place while the right build loads. */
 export function TentReserve() {

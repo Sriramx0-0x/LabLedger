@@ -9,13 +9,13 @@ export function LabTable({ rows, maxMark }: { rows: (EntryLike & { live: boolean
           Lab by lab
         </h2>
         <span className="h-px flex-1 bg-rule" />
-        <span className="font-hand text-xl text-ink-3">every mark, out of {maxMark}</span>
+        <span className="text-sm text-ink-3">every mark, out of {maxMark}</span>
       </div>
-      <div className="overflow-hidden rounded-2xl border-2 border-ink bg-paper-light shadow-[5px_5px_0_var(--ink)]">
+      <div className="overflow-hidden rounded-2xl border border-ink/15 bg-paper-light shadow-card">
         <div className="overflow-x-auto" data-lenis-prevent>
           <table className="w-full min-w-[560px] text-sm">
             <thead className="bg-paper-deep">
-              <tr className="border-b-2 border-ink text-left text-xs font-bold uppercase tracking-wider text-ink-2">
+              <tr className="border-b border-ink/15 text-left text-xs font-bold uppercase tracking-wider text-ink-2">
                 <th scope="col" className="py-3 pl-5">
                   Lab
                 </th>
@@ -33,7 +33,7 @@ export function LabTable({ rows, maxMark }: { rows: (EntryLike & { live: boolean
             <tbody>
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="p-10 text-center font-hand text-2xl text-ink-3">
+                  <td colSpan={7} className="p-10 text-center eyebrow text-ink-3">
                     No labs yet. Scan the QR in your first lab.
                   </td>
                 </tr>
@@ -55,7 +55,7 @@ export function LabTable({ rows, maxMark }: { rows: (EntryLike & { live: boolean
                       </span>
                     </td>
                     {MARK_FIELDS.map((f) => (
-                      <td key={f} className="text-center font-mono">
+                      <td key={f} className="text-center tabular-nums">
                         {r.present ? fmt(r[f]) : "—"}
                       </td>
                     ))}

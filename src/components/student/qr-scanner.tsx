@@ -102,7 +102,7 @@ export function QrScanner({ onClose }: { onClose: () => void }) {
         </motion.div>
       </div>
       <div className="relative px-6 pb-10 text-center">
-        <p className="font-hand text-2xl text-marker">{found ? "got it, signing you in…" : "point at the lab QR"}</p>
+        <p className="eyebrow text-marker">{found ? "got it, signing you in…" : "point at the lab QR"}</p>
         {note && <p className="mx-auto mt-2 max-w-xs text-sm text-paper-light/85">{note}</p>}
       </div>
       <button
@@ -110,7 +110,7 @@ export function QrScanner({ onClose }: { onClose: () => void }) {
         type="button"
         onClick={onClose}
         aria-label="Close the scanner"
-        className="absolute right-4 top-4 flex size-11 cursor-pointer items-center justify-center rounded-full border-2 border-paper-light/70 bg-ink/60"
+        className="absolute right-4 top-4 flex size-11 cursor-pointer items-center justify-center rounded-full border border-paper-light/70 bg-ink/60"
       >
         <X weight="bold" size={20} />
       </button>

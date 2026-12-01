@@ -19,6 +19,8 @@ async function signIn(page: Page, role: "teacher" | "student") {
 
 /** Wait for fonts, then hide things that change every second. */
 async function snap(page: Page, name: string) {
+  // React has hydrated, so reduced-motion settings apply and entrance fades have finished
+  await page.waitForFunction(() => document.documentElement.hasAttribute("data-hydrated"));
   await page.evaluate(() => document.fonts.ready);
   // Background tiles are CSS images: make sure all three are decoded before snapping.
   await page.evaluate(() =>
@@ -95,7 +97,7 @@ test("student: dashboard", async ({ page }) => {
 
 test("flow: open lab → student scans → teacher ends lab", async ({ page, browser }, info) => {
   test.skip(info.project.name !== "desktop", "mutates data; run once");
-  test.setTimeout(60_000);
+  test.setTimeout(120_000); // two browsers, several cold page compiles
   await signIn(page, "teacher");
   await page.goto("/teacher/bcs103/1/cse-a-1");
   await page.getByRole("button", { name: /Start Lab 8/ }).click();

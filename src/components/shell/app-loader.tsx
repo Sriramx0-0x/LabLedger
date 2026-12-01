@@ -65,7 +65,7 @@ export function AppLoader() {
             key={phase === "closing" ? "done" : "wait"}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            className="font-hand text-2xl text-ink-2"
+            className="eyebrow text-ink-2"
           >
             {phase === "closing" ? "All set." : "Opening the ledger…"}
           </motion.p>

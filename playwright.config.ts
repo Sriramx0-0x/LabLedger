@@ -30,7 +30,8 @@ export default defineConfig({
     { name: "mobile", use: { ...devices["Pixel 7"] } },
   ],
   webServer: {
-    command: "pnpm dev:lan",
+    // pins the calendar's "today" so screenshots are stable (see clockNow in src/lib/calendar.ts)
+    command: "LABLEDGER_TODAY=2026-11-30 pnpm dev:lan",
     url: "https://localhost:3000",
     ignoreHTTPSErrors: true,
     reuseExistingServer: true,

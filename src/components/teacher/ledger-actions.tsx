@@ -81,18 +81,18 @@ export function LedgerActions({
                         onClick={() => setLab(n)}
                         aria-pressed={lab === n}
                         className={cn(
-                          "relative h-11 cursor-pointer rounded-lg border-2 border-ink font-display text-lg font-semibold transition-all duration-200 ease-[var(--ease-spring)] hover:-translate-y-0.5",
-                          lab === n ? "scale-105 bg-pen text-primary-foreground shadow-[2px_2px_0_var(--ink)]" : "bg-paper-light",
+                          "relative h-11 cursor-pointer rounded-lg border border-ink/15 font-display text-lg font-semibold transition-all duration-200 ease-[var(--ease-spring)] hover:-translate-y-0.5",
+                          lab === n ? "scale-105 bg-pen text-primary-foreground shadow-card" : "bg-paper-light",
                           held && lab !== n && "bg-paper-deep text-ink-3",
                         )}
                       >
                         {n}
-                        {held && <span className="absolute -right-1 -top-1 size-2.5 rounded-full border border-ink bg-moss" />}
+                        {held && <span className="absolute -right-1 -top-1 size-2.5 rounded-full border border-ink/15 bg-moss" />}
                       </button>
                     );
                   })}
                 </div>
-                <p className="mt-3 font-hand text-lg text-ink-2">
+                <p className="mt-3 text-sm text-ink-2">
                   {heldLabs.includes(lab)
                     ? `Lab ${lab} was already held. Re-opening lets late students submit.`
                     : `Lab ${lab} hasn't been held yet.`}

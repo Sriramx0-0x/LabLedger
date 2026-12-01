@@ -53,6 +53,11 @@ export function PageTurn({ children }: { children: ReactNode }) {
     if (reduced !== null) MotionGlobalConfig.skipAnimations = reduced;
   }, [reduced]);
 
+  // Marks the page as hydrated (motion settings applied); visual tests wait for this.
+  useEffect(() => {
+    document.documentElement.dataset.hydrated = "";
+  }, []);
+
   // Pre-load fonts and doodle tiles into the snapshot pipeline while the user reads.
   useEffect(() => {
     if (reduced || !content.current) return;
@@ -192,7 +197,7 @@ function DogEar({ on }: { on: boolean }) {
       <div
         className="size-full origin-bottom-right"
         style={{
-          background: "linear-gradient(315deg, transparent 0 50%, #e8dcc2 50%, #fbf6ea 70%, #d9c9a8 100%)",
+          background: "linear-gradient(315deg, transparent 0 50%, #ebe5d9 50%, #fcfbf8 70%, #e2dacb 100%)",
           filter: "drop-shadow(-4px -4px 8px rgb(60 40 10 / .25))",
           animation: on ? "dogear-hold 1.6s ease-in-out infinite" : "none",
         }}

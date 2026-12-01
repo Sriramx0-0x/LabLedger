@@ -30,7 +30,6 @@ export function Reveal({
       gsap.from(items, {
         y,
         opacity: 0,
-        rotate: () => gsap.utils.random(-1.5, 1.5),
         duration: 0.9,
         ease: "expo.out",
         stagger,

@@ -60,12 +60,12 @@ export function ProgressChart({
   ];
 
   return (
-    <div className="rounded-[28px] border-2 border-ink bg-paper-light p-5 shadow-[6px_6px_0_var(--ink)] transition-[box-shadow,transform] duration-500 ease-[var(--ease-spring)] sm:p-8 [[data-lit]_&]:shadow-[10px_12px_0_var(--ink)]">
+    <div className="rounded-[28px] border border-ink/15 bg-paper-light p-5 shadow-card transition-[box-shadow,transform] duration-500 ease-[var(--ease-spring)] sm:p-8 [[data-lit]_&]:shadow-[10px_12px_0_var(--ink)]">
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-hand text-2xl leading-none text-redpen">{subject}</p>
+          <p className="eyebrow leading-none text-pen">{subject}</p>
           <h2 className="mt-1 font-display text-[clamp(1.8rem,1.2rem+2vw,2.6rem)] font-semibold leading-tight">
-            You <span className="text-ink-3">vs</span> <span className="italic text-pen">class average</span>
+            You <span className="text-ink-3">vs</span> <span className="text-pen">class average</span>
           </h2>
         </div>
         <dl className="flex flex-wrap gap-3">
@@ -74,7 +74,7 @@ export function ProgressChart({
           {diff != null && (
             <div
               className={cn(
-                "flex items-center gap-2 rounded-2xl border-2 border-ink px-3.5 py-2",
+                "flex items-center gap-2 rounded-2xl border border-ink/15 px-3.5 py-2",
                 diff > 0.15
                   ? "bg-[color-mix(in_oklab,var(--moss)_18%,var(--paper-light))]"
                   : diff < -0.15
@@ -100,7 +100,7 @@ export function ProgressChart({
       </div>
 
       {data.length === 0 ? (
-        <p className="py-20 text-center font-hand text-2xl text-ink-3">Your graph starts after your first lab.</p>
+        <p className="py-20 text-center eyebrow text-ink-3">Your graph starts after your first lab.</p>
       ) : (
         <motion.div
           className="mt-6 h-[clamp(300px,46vh,460px)] w-full"
@@ -137,7 +137,7 @@ export function ProgressChart({
                 tick={AXIS}
                 interval={0}
                 tickFormatter={(v: string) => (compact ? v.replace("Lab ", "L") : v)}
-                axisLine={{ stroke: "var(--ink)", strokeWidth: 1.5 }}
+                axisLine={{ stroke: "var(--rule-strong)", strokeWidth: 1 }}
                 tickLine={false}
                 dy={6}
               />
@@ -150,7 +150,7 @@ export function ProgressChart({
               />
               <Tooltip
                 content={<Tip maxMark={maxMark} />}
-                cursor={{ stroke: "var(--ink)", strokeWidth: 1, strokeDasharray: "3 4" }}
+                cursor={{ stroke: "var(--ink-3)", strokeWidth: 1, strokeDasharray: "3 4" }}
                 wrapperStyle={{ outline: "none" }}
               />
               <Line
@@ -158,8 +158,8 @@ export function ProgressChart({
                 dataKey="cls"
                 name="Class average"
                 stroke="var(--ink-3)"
-                strokeWidth={2.5}
-                strokeDasharray="7 7"
+                strokeWidth={1.75}
+                strokeDasharray="5 5"
                 dot={false}
                 activeDot={{ r: 4, fill: "var(--paper-light)", stroke: "var(--ink-3)", strokeWidth: 2 }}
                 connectNulls
@@ -170,14 +170,14 @@ export function ProgressChart({
                 dataKey="you"
                 name="You"
                 stroke="var(--pen-blue)"
-                strokeWidth={3.5}
+                strokeWidth={2.5}
                 fill="url(#youFill)"
                 connectNulls
                 animationDuration={1500}
                 dot={(p: { cx?: number; cy?: number; payload?: Point; index?: number }) => (
                   <ScoreDot key={p.index} cx={p.cx} cy={p.cy} value={p.payload?.you ?? null} maxMark={maxMark} />
                 )}
-                activeDot={{ r: 9, stroke: "var(--ink)", strokeWidth: 2.5, fill: "var(--marker)" }}
+                activeDot={{ r: 7, stroke: "var(--paper-light)", strokeWidth: 2.5, fill: "var(--pen-blue)" }}
               />
             </ComposedChart>
           </ResponsiveContainer>
@@ -201,10 +201,10 @@ export function ProgressChart({
 
 function Chip({ label, value, color, dashed }: { label: string; value: string; color: string; dashed?: boolean }) {
   return (
-    <div className="rounded-2xl border-2 border-ink bg-paper px-3.5 py-1.5">
+    <div className="rounded-2xl border border-ink/15 bg-paper px-3.5 py-1.5">
       <dt className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-3">
         <span
-          className={cn("w-3", dashed ? "border-t-2 border-dashed" : "h-[3px] rounded")}
+          className={cn("w-3", dashed ? "border-t border-dashed" : "h-[3px] rounded")}
           style={dashed ? { borderColor: color } : { background: color }}
         />
         {label}
@@ -216,7 +216,7 @@ function Chip({ label, value, color, dashed }: { label: string; value: string; c
 
 function ScoreDot({ cx, cy, value, maxMark }: { cx?: number; cy?: number; value: number | null; maxMark: number }) {
   if (cx == null || cy == null || value == null) return <g />;
-  return <circle cx={cx} cy={cy} r={5.5} fill={TIER_COLOR[tierFor(value, maxMark)]} stroke="var(--ink)" strokeWidth={2} />;
+  return <circle cx={cx} cy={cy} r={5} fill={TIER_COLOR[tierFor(value, maxMark)]} stroke="var(--paper-light)" strokeWidth={2} />;
 }
 
 function Tip({ active, payload, maxMark }: { active?: boolean; payload?: { payload: Point }[]; maxMark: number }) {
@@ -224,7 +224,7 @@ function Tip({ active, payload, maxMark }: { active?: boolean; payload?: { paylo
   if (!active || !d) return null;
   const diff = d.you != null && d.cls != null ? d.you - d.cls : null;
   return (
-    <div className="min-w-44 rounded-2xl border-2 border-ink bg-paper-light px-4 py-3 shadow-[4px_4px_0_var(--ink)]">
+    <div className="min-w-44 rounded-2xl border border-ink/15 bg-paper-light px-4 py-3 shadow-card">
       <p className="font-display text-lg font-semibold">{d.lab}</p>
       {d.live && !d.present ? (
         <p className="text-sm text-pen">Happening now</p>
@@ -240,10 +240,10 @@ function Tip({ active, payload, maxMark }: { active?: boolean; payload?: { paylo
       )}
       <p className="flex items-baseline justify-between gap-4 text-sm">
         <span className="text-ink-2">Class average</span>
-        <span className="font-mono font-semibold">{fmt(d.cls)}</span>
+        <span className="font-semibold tabular-nums">{fmt(d.cls)}</span>
       </p>
       {diff != null && (
-        <p className={cn("mt-1 font-hand text-lg leading-none", diff >= 0 ? "text-moss" : "text-redpen")}>
+        <p className={cn("mt-1 text-sm leading-none", diff >= 0 ? "text-moss" : "text-redpen")}>
           {Math.abs(diff) < 0.05
             ? "level with the class"
             : `${diff > 0 ? "+" : "−"}${Math.abs(diff).toFixed(1)} ${diff > 0 ? "above" : "below"} class`}

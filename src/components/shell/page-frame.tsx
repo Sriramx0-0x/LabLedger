@@ -45,7 +45,7 @@ export function PageFrame({
                 {trail.map((c, i) => (
                   <li key={`${c.label}-${i}`} className="flex items-center gap-1.5">
                     {i > 0 && (
-                      <span aria-hidden className="font-hand text-lg text-ink-3">
+                      <span aria-hidden className="text-sm text-ink-3">
                         ›
                       </span>
                     )}
@@ -63,7 +63,7 @@ export function PageFrame({
               </ol>
             </nav>
           )}
-          {eyebrow && <p className="font-hand text-2xl leading-none text-redpen -rotate-2">{eyebrow}</p>}
+          {eyebrow && <p className="eyebrow leading-none text-pen">{eyebrow}</p>}
           <h1 className="mt-1 text-[clamp(2.2rem,1.4rem+3.5vw,4.2rem)] font-semibold leading-[1.02] text-ink">{title}</h1>
           {lead && <p className="mt-3 max-w-[56ch] text-base text-ink-2 sm:text-lg">{lead}</p>}
           {actions && <div className="mt-6 flex flex-wrap items-center justify-center gap-3">{actions}</div>}

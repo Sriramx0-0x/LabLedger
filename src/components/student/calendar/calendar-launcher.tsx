@@ -23,10 +23,10 @@ export function CalendarLauncher({ data }: { data: CalendarData }) {
         aria-expanded={open}
         whileHover={{ y: -3, rotate: -1.5 }}
         whileTap={{ scale: 0.96 }}
-        className="group flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-ink bg-paper-light py-2 pl-2 pr-4 shadow-[3px_3px_0_var(--ink)]"
+        className="group flex cursor-pointer items-center gap-3 rounded-2xl border border-ink/15 bg-paper-light py-2 pl-2 pr-4 shadow-card"
       >
         {/* mini folded calendar */}
-        <span aria-hidden className="relative flex h-12 w-11 flex-col overflow-visible rounded-md border-2 border-ink bg-paper-light">
+        <span aria-hidden className="relative flex h-12 w-11 flex-col overflow-visible rounded-md border border-ink/15 bg-paper-light">
           <span className="absolute -top-[5px] inset-x-1 flex justify-between">
             {[0, 1, 2, 3].map((i) => (
               <span key={i} className="h-2 w-[3px] rounded-full bg-ink-2" />

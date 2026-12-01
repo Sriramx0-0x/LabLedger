@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 function Notice({ eyebrow, title, body }: { eyebrow: string; title: string; body: string }) {
   return (
     <main className="relative mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center px-5 text-center">
-      <p className="font-hand text-3xl text-redpen -rotate-2">{eyebrow}</p>
+      <p className="eyebrow text-pen">{eyebrow}</p>
       <h1 className="mt-1 font-display text-4xl font-semibold leading-tight">{title}</h1>
       <p className="mt-3 text-ink-2">{body}</p>
       <Link href="/student" className={`${buttonVariants({ variant: "outline", size: "lg" })} mt-8`}>
@@ -57,7 +57,7 @@ export default async function ScanPage({
       <Notice
         eyebrow="closed"
         title={`Lab ${lab.labNumber} isn't open`}
-        body="Your teacher's QR screen is closed, so new check-ins and sheets can't be accepted."
+        body="Your teacher has ended this lab, so new check-ins and sheets can't be accepted."
       />
     );
 
@@ -66,9 +66,9 @@ export default async function ScanPage({
     if (!t || !verifyToken(lab.secret, t))
       return (
         <Notice
-          eyebrow="expired"
-          title="That QR code has expired"
-          body="The code changes every 20 seconds. Scan the one on your teacher's screen right now."
+          eyebrow="hmm"
+          title="That QR code isn't for this lab"
+          body="It may be from an earlier lab. Scan the code on your teacher's screen."
         />
       );
     await db.labEntry.upsert({

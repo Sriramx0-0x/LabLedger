@@ -99,11 +99,11 @@ export function LabTools({ upcoming }: { upcoming: Upcoming }) {
             haptic("tap");
             setScanning(true);
           }}
-          whileHover={{ y: -3, rotate: 1.5 }}
+          whileHover={{ y: -2 }}
           whileTap={{ scale: 0.96 }}
           className={TOOL}
         >
-          <span aria-hidden className="flex size-12 items-center justify-center rounded-md border-2 border-ink bg-marker">
+          <span aria-hidden className="flex size-12 items-center justify-center rounded-md border border-ink/15 bg-marker">
             <QrCode weight="bold" size={26} />
           </span>
           <span className="text-left leading-tight">
@@ -118,13 +118,13 @@ export function LabTools({ upcoming }: { upcoming: Upcoming }) {
           onClick={() => void toggle()}
           aria-pressed={on}
           disabled={perm === "denied"}
-          whileHover={perm === "denied" ? undefined : { y: -3, rotate: -1 }}
+          whileHover={perm === "denied" ? undefined : { y: -2 }}
           whileTap={{ scale: 0.96 }}
           className={`${TOOL} disabled:cursor-not-allowed disabled:opacity-70`}
         >
           <span
             aria-hidden
-            className={`flex size-12 items-center justify-center rounded-md border-2 border-ink ${on ? "bg-pen text-primary-foreground" : "bg-paper"}`}
+            className={`flex size-12 items-center justify-center rounded-md border border-ink/15 ${on ? "bg-pen text-primary-foreground" : "bg-paper"}`}
           >
             {on ? <Bell weight="fill" size={24} /> : <BellSlash weight="bold" size={24} />}
           </span>
@@ -139,5 +139,4 @@ export function LabTools({ upcoming }: { upcoming: Upcoming }) {
   );
 }
 
-const TOOL =
-  "group flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-ink bg-paper-light py-2 pl-2 pr-4 shadow-[3px_3px_0_var(--ink)]";
+const TOOL = "group flex cursor-pointer items-center gap-3 rounded-2xl border border-ink/15 bg-paper-light py-2 pl-2 pr-4 shadow-card";

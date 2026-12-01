@@ -33,7 +33,7 @@ export default async function ClassPage({ params }: { params: Promise<{ code: st
       eyebrow={`${subject.code} · ${YEAR_LABEL(year)}`}
       title={
         <>
-          {label} <span className="italic text-pen">batch {batch.number}</span>
+          {label} <span className="text-pen">batch {batch.number}</span>
         </>
       }
       lead={`${rows.length} students · ${labs.length} of ${subject.labCount} labs held`}

@@ -1,7 +1,8 @@
 "use client";
 /**
- * The at-a-glance cards beside the hanging ID card: index cards laid on the
- * page with a slight hand-placed tilt, dealt in one after another.
+ * The at-a-glance cards beside the hanging ID card, sliding in one after
+ * another. The first render is identical on server and client (no motion
+ * preference check there), so hydration always matches.
  */
 import { ArrowDown, ArrowUp, CalendarCheck, Flask, Minus } from "@phosphor-icons/react";
 import { motion, useReducedMotion } from "framer-motion";
@@ -18,8 +19,6 @@ export type GlanceItem = {
   icon?: "up" | "down" | "level" | "lab" | "live";
 };
 
-const TILT = [-1.2, 0.9, -0.6, 1.1];
-
 export function Glance({ items, className }: { items: GlanceItem[]; className?: string }) {
   const reduced = useReducedMotion();
   return (
@@ -27,11 +26,11 @@ export function Glance({ items, className }: { items: GlanceItem[]; className?: 
       {items.map((it, i) => (
         <motion.li
           key={it.key}
-          initial={reduced ? false : { opacity: 0, x: 28, rotate: TILT[i % 4]! * 4 }}
-          animate={{ opacity: 1, x: 0, rotate: TILT[i % 4] }}
-          transition={{ type: "spring", stiffness: 170, damping: 18, delay: 0.55 + i * 0.09 }}
-          whileHover={reduced ? undefined : { rotate: 0, y: -3 }}
-          className="rounded-2xl border-2 border-ink bg-paper-light px-4 py-3 shadow-[3px_3px_0_var(--ink)]"
+          initial={{ opacity: 0, x: 28 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 170, damping: 22, delay: 0.55 + i * 0.09 }}
+          whileHover={reduced ? undefined : { y: -2 }}
+          className="rounded-xl border border-ink/12 bg-paper-light px-4 py-3 shadow-card transition-shadow hover:shadow-card-hover"
         >
           <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-ink-3">{it.label}</p>
           <p className="mt-1 flex items-center gap-1.5 font-display text-[1.7rem] font-semibold leading-none" style={{ color: it.color }}>

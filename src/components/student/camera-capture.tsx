@@ -101,8 +101,8 @@ export function CameraCapture({ title, onCapture, onClose }: { title: string; on
       <div className="relative flex-1 overflow-hidden">
         <video ref={videoRef} playsInline muted className="absolute inset-0 size-full object-cover" />
         {!shot && !error && (
-          <div aria-hidden className="pointer-events-none absolute inset-[8%_10%] rounded-2xl border-2 border-dashed border-marker/80">
-            <span className="absolute -top-8 left-0 font-hand text-xl text-marker">fit the whole sheet, mark and lab number visible</span>
+          <div aria-hidden className="pointer-events-none absolute inset-[8%_10%] rounded-2xl border border-dashed border-marker/80">
+            <span className="absolute -top-8 left-0 text-sm text-marker">fit the whole sheet, mark and lab number visible</span>
           </div>
         )}
         <AnimatePresence>
@@ -120,7 +120,7 @@ export function CameraCapture({ title, onCapture, onClose }: { title: string; on
         {flash && <div className="absolute inset-0 bg-white" />}
         {error && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 p-8 text-center">
-            <p className="font-hand text-2xl text-marker">camera unavailable</p>
+            <p className="eyebrow text-marker">camera unavailable</p>
             <p className="max-w-xs text-paper-light/85">{error}</p>
             <Button variant="secondary" onClick={() => void start()}>
               Try again

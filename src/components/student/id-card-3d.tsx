@@ -123,7 +123,7 @@ export function IdCard3D(props: IdCardProps) {
         />
       </div>
 
-      <figcaption className="mt-1 flex items-center gap-1.5 font-hand text-lg text-ink-3">
+      <figcaption className="mt-1 flex items-center gap-1.5 text-sm text-ink-3">
         <ArrowsClockwise weight="bold" className="size-4" /> {back ? "tap to see the front" : "tap to flip · grab it and give it a swing"}
       </figcaption>
 
