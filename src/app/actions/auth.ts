@@ -5,18 +5,20 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { safeLocalPath } from "@/lib/safe-redirect";
 import { createSession, destroySession } from "@/lib/session";
+import { formFields } from "@/lib/validation";
 
 const LoginSchema = z.object({
   role: z.enum(["TEACHER", "STUDENT"]),
-  loginId: z.string().trim().min(3, "Enter your ID"),
-  password: z.string().min(1, "Enter your password"),
-  next: z.string().optional(),
+  loginId: z.string().trim().min(3, "Enter your ID").max(100, "That ID is too long"),
+  // bcrypt only looks at the first 72 bytes; a cap also stops megabyte "passwords" wasting CPU
+  password: z.string().min(1, "Enter your password").max(128, "That password is too long"),
+  next: z.string().max(512).optional(),
 });
 
 export type LoginState = { error?: string; field?: "loginId" | "password" } | undefined;
 
 export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const parsed = LoginSchema.safeParse(Object.fromEntries(formData));
+  const parsed = LoginSchema.safeParse(formFields(formData, ["role", "loginId", "password", "next"]));
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     return { error: issue?.message ?? "Check your details", field: issue?.path[0] as "loginId" | "password" };

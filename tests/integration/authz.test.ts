@@ -326,3 +326,37 @@ describe("student lab reminder", () => {
     expect((await studentLiveRoute.GET()).status).toBe(401);
   });
 });
+
+describe("input validation (zod) on the real routes", () => {
+  it("updateEntry refuses a decimal mark and writes nothing", async () => {
+    asTeacher();
+    const editsBefore = await db.markEdit.count();
+    expect(await updateEntry(undefined, entryForm(inBatch.id, "2.5"))).toEqual({ error: "Marks must be whole numbers." });
+    expect(await updateEntry(undefined, entryForm(inBatch.id, "1e0"))).toEqual({ error: "Marks must be whole numbers." });
+    expect(await db.markEdit.count()).toBe(editsBefore);
+  });
+
+  it("CSV import refuses a mark written as 1e0 (Number() would have read it as 1)", async () => {
+    asTeacher();
+    const batchId = (await db.labSession.findUniqueOrThrow({ where: { id: labId } })).batchId;
+    const f = new FormData();
+    f.set("file", new File([`USN,Lab 1 Record\n${inBatch.usn},1e0\n`], "m.csv", { type: "text/csv" }));
+    f.set("subject", subjectId);
+    f.set("batch", batchId);
+    const res = await importRoute.POST(new Request("https://localhost/api/import", { method: "POST", body: f }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/Nothing was imported/);
+  });
+
+  it("export answers 400 to a malformed id before touching the database", async () => {
+    asTeacher();
+    const res = await exportRoute.GET(new NextRequest(`https://localhost/api/export?subject=${subjectId}&batch=../../etc`));
+    expect(res.status).toBe(400);
+  });
+
+  it("sheet photo answers 400 to a malformed id", async () => {
+    asTeacher();
+    const res = await imageRoute.GET(new Request("https://localhost"), { params: Promise.resolve({ id: "x y" }) });
+    expect(res.status).toBe(400);
+  });
+});

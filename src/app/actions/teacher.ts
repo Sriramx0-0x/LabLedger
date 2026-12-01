@@ -9,16 +9,17 @@ import { AuthzError, teacherLab, teacherLabStudent, teacherSheet, teacherSubject
 import { db } from "@/lib/db";
 import { MARK_FIELDS } from "@/lib/marks";
 import { safeLocalPath } from "@/lib/safe-redirect";
+import { formFields, Id, OptionalMark } from "@/lib/validation";
 
 const StartLab = z.object({
-  subjectId: z.string(),
-  batchId: z.string(),
+  subjectId: Id,
+  batchId: Id,
   labNumber: z.coerce.number().int().min(1).max(30),
 });
 
 /** Opens (or re-opens) the session for one lab of one batch, then shows the QR screen. */
 export async function startLab(formData: FormData) {
-  const { subjectId, batchId, labNumber } = StartLab.parse(Object.fromEntries(formData));
+  const { subjectId, batchId, labNumber } = StartLab.parse(formFields(formData, ["subjectId", "batchId", "labNumber"]));
   const { teacher, subject } = await teacherSubjectBatch(subjectId, batchId);
   if (labNumber > subject.labCount) throw new Error("Lab number out of range");
 
@@ -35,10 +36,10 @@ export async function startLab(formData: FormData) {
   redirect(`/teacher/session/${session.id}`);
 }
 
-const Mark = z.union([z.literal(""), z.coerce.number().min(0).max(100)]).transform((v) => (v === "" ? null : v));
+const Mark = OptionalMark;
 const UpdateEntry = z.object({
-  sessionId: z.string(),
-  studentId: z.string(),
+  sessionId: Id,
+  studentId: Id,
   present: z.enum(["on", "off"]).optional(),
   recordMark: Mark,
   testMark: Mark,
@@ -50,8 +51,10 @@ export type EntryState = { ok?: boolean; error?: string } | undefined;
 
 /** Teacher override of a student's lab entry, written to the audit log. */
 export async function updateEntry(_prev: EntryState, formData: FormData): Promise<EntryState> {
-  const parsed = UpdateEntry.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: "Marks must be numbers." };
+  const parsed = UpdateEntry.safeParse(
+    formFields(formData, ["sessionId", "studentId", "present", "recordMark", "testMark", "portalMark1", "portalMark2"]),
+  );
+  if (!parsed.success) return { error: "Marks must be whole numbers." };
   const { sessionId, studentId, present, ...marks } = parsed.data;
   let ctx: Awaited<ReturnType<typeof teacherLabStudent>>;
   try {
@@ -102,14 +105,14 @@ export async function updateEntry(_prev: EntryState, formData: FormData): Promis
 }
 
 export async function closeLab(formData: FormData) {
-  const id = String(formData.get("sessionId"));
+  const id = Id.parse(formData.get("sessionId"));
   await teacherLab(id);
   await db.labSession.update({ where: { id }, data: { status: "CLOSED", closedAt: new Date() } });
   redirect(safeLocalPath(formData.get("back"), "/teacher"));
 }
 
 const Review = z.object({
-  sheetId: z.string(),
+  sheetId: Id,
   action: z.enum(["accept", "edit", "reject"]),
   mark: z.coerce.number().int().min(0).max(100).optional(),
   note: z.string().trim().max(200).optional(),

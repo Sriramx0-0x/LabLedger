@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { isLive } from "@/lib/qr-token";
 import { type DevHint, readSheet } from "@/lib/reader";
 import { studentForSession } from "@/lib/scan";
+import { IdParams, parseOr400, SheetKind } from "@/lib/validation";
 
 export const maxDuration = 60;
 
@@ -21,7 +22,9 @@ const MAX_BYTES = 6 * 1024 * 1024;
  *  - once a sheet is ACCEPTED for a kind it is locked; only the teacher can change it
  */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+  const p = parseOr400(IdParams, await params);
+  if (p instanceof NextResponse) return p;
+  const { id } = p;
   const ctx = await studentForSession(id);
   if (ctx.error) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
   const { lab, entry } = ctx;
@@ -29,9 +32,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!entry?.present) return NextResponse.json({ error: "Scan the lab QR first." }, { status: 409 });
 
   const form = await req.formData();
-  const kind = form.get("kind");
+  const kindParsed = SheetKind.safeParse(form.get("kind"));
   const image = form.get("image");
-  if (kind !== "RECORD" && kind !== "TEST") return NextResponse.json({ error: "Unknown sheet type" }, { status: 400 });
+  if (!kindParsed.success) return NextResponse.json({ error: "Unknown sheet type" }, { status: 400 });
+  const kind = kindParsed.data;
   if (!(image instanceof Blob) || image.size === 0 || image.size > MAX_BYTES)
     return NextResponse.json({ error: "Photo missing or too large" }, { status: 400 });
 

@@ -2,9 +2,10 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/session";
+import { Id, IsoDate } from "@/lib/validation";
 
 const NoteInput = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  date: IsoDate,
   text: z.string().trim().min(1, "Write something first").max(280, "Keep it under 280 characters"),
 });
 
@@ -27,9 +28,11 @@ export async function addNote(date: string, text: string): Promise<NoteResult> {
   return { ok: true, note: { id: note.id, date: note.date, text: note.text } };
 }
 
-export async function deleteNote(id: string): Promise<{ ok: boolean }> {
+export async function deleteNote(rawId: string): Promise<{ ok: boolean }> {
+  const id = Id.safeParse(rawId);
+  if (!id.success) return { ok: false };
   const student = await currentStudent();
   // deleteMany scoped to the owner: a student can never delete someone else's note
-  const r = await db.studentNote.deleteMany({ where: { id, studentId: student.id } });
+  const r = await db.studentNote.deleteMany({ where: { id: id.data, studentId: student.id } });
   return { ok: r.count === 1 };
 }

@@ -1,17 +1,22 @@
 import { type NextRequest, NextResponse } from "next/server";
 import Papa from "papaparse";
+import { z } from "zod";
 import { authzResponse, teacherSubjectBatch } from "@/lib/authz";
 import { ledgerFor } from "@/lib/batch";
 import { STREAM_LABEL } from "@/lib/college";
 import { MARK_FIELDS, MARK_LABELS } from "@/lib/marks";
+import { Id, parseOr400 } from "@/lib/validation";
+
+const Query = z.object({ subject: Id, batch: Id });
 
 /**
  * CSV layout (also accepted by /api/import):
  *   USN, Name, Lab 1 Record, Lab 1 Test, Lab 1 Observation, Lab 1 Viva, Lab 1 Present, ..., Attendance %, Average
  */
 export async function GET(req: NextRequest) {
-  const subjectId = req.nextUrl.searchParams.get("subject") ?? "";
-  const batchId = req.nextUrl.searchParams.get("batch") ?? "";
+  const q = parseOr400(Query, { subject: req.nextUrl.searchParams.get("subject"), batch: req.nextUrl.searchParams.get("batch") });
+  if (q instanceof NextResponse) return q;
+  const { subject: subjectId, batch: batchId } = q;
   let ctx: Awaited<ReturnType<typeof teacherSubjectBatch>>;
   try {
     ctx = await teacherSubjectBatch(subjectId, batchId);

@@ -1,9 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import Papa from "papaparse";
+import { z } from "zod";
 import { authzResponse, currentTeacher, teacherSubjectBatch } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { MARK_FIELDS, type MarkField } from "@/lib/marks";
+import { Id, MarkText, parseOr400 } from "@/lib/validation";
+
+const Fields = z.object({ subject: Id, batch: Id });
 
 const COLUMN: Record<string, MarkField | "present"> = {
   record: "recordMark",
@@ -26,8 +30,9 @@ export async function POST(req: Request) {
 
   const form = await req.formData();
   const file = form.get("file");
-  const subjectId = String(form.get("subject") ?? "");
-  const batchId = String(form.get("batch") ?? "");
+  const f = parseOr400(Fields, { subject: form.get("subject"), batch: form.get("batch") });
+  if (f instanceof NextResponse) return f;
+  const { subject: subjectId, batch: batchId } = f;
   if (!(file instanceof File) || file.size > 2_000_000) return NextResponse.json({ error: "Attach a CSV under 2 MB" }, { status: 400 });
 
   // Who you are, your subject, and a batch of the right year: all checked in one place.
@@ -74,8 +79,10 @@ export async function POST(req: Request) {
         const raw = (row[c.header] ?? "").trim();
         if (c.field === "present") data.present = /^(y|yes|1|true|p)$/i.test(raw);
         else {
-          const n = raw === "" ? null : Number(raw);
-          if (n != null && (Number.isNaN(n) || n < 0 || n > subject.maxMark))
+          // Same rule as the mark form: a whole number (no "2.5", "1e0", "0x3"), then the subject's range.
+          const m = raw === "" ? null : MarkText.safeParse(raw);
+          const n = m === null ? null : m.success ? m.data : Number.NaN;
+          if (n != null && (Number.isNaN(n) || n > subject.maxMark))
             return NextResponse.json(
               { error: `${usn} Lab ${labNumber}: “${raw}” isn't a mark out of ${subject.maxMark}. Nothing was imported.` },
               { status: 400 },

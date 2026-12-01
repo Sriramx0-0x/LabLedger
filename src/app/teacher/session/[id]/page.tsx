@@ -4,11 +4,13 @@ import { LiveSession } from "@/components/teacher/live-session";
 import { STREAM_LABEL, STREAM_SLUG } from "@/lib/college";
 import { db } from "@/lib/db";
 import { requireTeacher } from "@/lib/teacher";
+import { Id } from "@/lib/validation";
 
 export const metadata: Metadata = { title: "Live lab" };
 
 export default async function SessionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!Id.safeParse(id).success) notFound();
   const { session: auth, subjects } = await requireTeacher(`/teacher/session/${id}`);
   const s = await db.labSession.findUnique({
     where: { id },

@@ -2,13 +2,16 @@ import { NextResponse } from "next/server";
 import { authzResponse, teacherLab } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { tokenFor } from "@/lib/qr-token";
+import { IdParams, parseOr400 } from "@/lib/validation";
 
 /**
  * Teacher QR screen polls this every few seconds for the roster. The QR token
  * is fixed for the whole session; only End lab closes the lab.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+  const p = parseOr400(IdParams, await params);
+  if (p instanceof NextResponse) return p;
+  const { id } = p;
   // Any teacher of this lab's subject (same rule as End lab). Not yours → 404.
   let s: Awaited<ReturnType<typeof teacherLab>>["lab"];
   try {

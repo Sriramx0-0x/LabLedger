@@ -2,10 +2,13 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { authzResponse, viewableSheet } from "@/lib/authz";
+import { IdParams, parseOr400 } from "@/lib/validation";
 
 /** A sheet photo, for the teacher's review screen. Only the subject's teacher, an admin, or the student who took it. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+  const p = parseOr400(IdParams, await params);
+  if (p instanceof NextResponse) return p;
+  const { id } = p;
   let sheet: Awaited<ReturnType<typeof viewableSheet>>;
   try {
     sheet = await viewableSheet(id);

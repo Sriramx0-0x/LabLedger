@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ScanClient } from "@/components/student/scan-client";
 import { buttonVariants } from "@/components/ui/button";
 import { STREAM_LABEL } from "@/lib/college";
 import { db } from "@/lib/db";
 import { isLive, verifyToken } from "@/lib/qr-token";
 import { studentForSession } from "@/lib/scan";
+import { Id } from "@/lib/validation";
 
 export const metadata: Metadata = { title: "Lab check-in" };
 export const dynamic = "force-dynamic";
@@ -33,6 +34,7 @@ export default async function ScanPage({
 }) {
   const { id } = await params;
   const { t } = await searchParams;
+  if (!Id.safeParse(id).success) notFound();
   const ctx = await studentForSession(id);
 
   if (ctx.error === "auth") redirect(`/login?next=${encodeURIComponent(`/scan/${id}${t ? `?t=${t}` : ""}`)}`);
