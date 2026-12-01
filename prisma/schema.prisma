@@ -34,9 +34,9 @@ enum SheetKind {
 
 enum SheetStatus {
   PROCESSING
-  ACCEPTED     // auto-accepted (every check passed) or accepted/edited by the teacher
+  ACCEPTED // auto-accepted (every check passed) or accepted/edited by the teacher
   NEEDS_REVIEW // the readers weren't certain: waits for the teacher, mark NOT saved yet
-  REJECTED     // student must retake (wrong lab, unreadable, not graded…) or teacher rejected
+  REJECTED // student must retake (wrong lab, unreadable, not graded…) or teacher rejected
 }
 
 model User {
@@ -51,25 +51,26 @@ model User {
 }
 
 model Teacher {
-  id       String            @id @default(cuid())
-  userId   String            @unique
-  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  subjects TeacherSubject[]
-  sessions LabSession[]
-  edits    MarkEdit[]
+  id         String           @id @default(cuid())
+  userId     String           @unique
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjects   TeacherSubject[]
+  sessions   LabSession[]     @relation("RanLabs")
+  lockedLabs LabSession[]     @relation("LockedLabs")
+  edits      MarkEdit[]
 }
 
 model Subject {
-  id        String           @id @default(cuid())
-  code      String           @unique // e.g. "BCS103"
-  name      String           // e.g. "C Programming Lab"
-  year      Int              // 1..4: which college year takes it
-  labCount  Int              @default(12)
-  maxMark   Int              @default(5) // each of the 4 components is out of this
-  teachers  TeacherSubject[]
-  sessions  LabSession[]
-  programs  LabProgram[]
-  slots     LabSlot[]
+  id       String           @id @default(cuid())
+  code     String           @unique // e.g. "BCS103"
+  name     String // e.g. "C Programming Lab"
+  year     Int // 1..4: which college year takes it
+  labCount Int              @default(12)
+  maxMark  Int              @default(5) // each of the 4 components is out of this
+  teachers TeacherSubject[]
+  sessions LabSession[]
+  programs LabProgram[]
+  slots    LabSlot[]
 }
 
 // Optional: which program/code belongs to which lab, for stricter sheet checks.
@@ -97,7 +98,7 @@ model Section {
   id      String  @id @default(cuid())
   stream  Stream
   year    Int
-  name    String  // "A".."H"
+  name    String // "A".."H"
   batches Batch[]
 
   @@unique([stream, year, name])
@@ -107,7 +108,7 @@ model Batch {
   id        String       @id @default(cuid())
   sectionId String
   section   Section      @relation(fields: [sectionId], references: [id], onDelete: Cascade)
-  number    Int          // 1 or 2
+  number    Int // 1 or 2
   students  Student[]
   sessions  LabSession[]
   slots     LabSlot[]
@@ -116,14 +117,14 @@ model Batch {
 }
 
 model Student {
-  id       String      @id @default(cuid())
-  usn      String      @unique
+  id       String        @id @default(cuid())
+  usn      String        @unique
   name     String
   photoUrl String?
-  userId   String?     @unique
-  user     User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId   String?       @unique
+  user     User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
   batchId  String
-  batch    Batch       @relation(fields: [batchId], references: [id])
+  batch    Batch         @relation(fields: [batchId], references: [id])
   entries  LabEntry[]
   notes    StudentNote[]
 }
@@ -137,12 +138,17 @@ model LabSession {
   batch         Batch         @relation(fields: [batchId], references: [id])
   labNumber     Int
   teacherId     String
-  teacher       Teacher       @relation(fields: [teacherId], references: [id])
+  teacher       Teacher       @relation("RanLabs", fields: [teacherId], references: [id])
   status        SessionStatus @default(OPEN)
-  secret        String        // HMAC key for the rotating QR token
+  secret        String // HMAC key for the rotating QR token
   lastHeartbeat DateTime      @default(now())
   openedAt      DateTime      @default(now())
   closedAt      DateTime?
+  // Mark locking: once set, no mark or attendance in this lab can change (enforced by a DB trigger,
+  // prisma/sql/audit.sql). Only an admin can unlock, with a reason, and that is logged in AuditEvent.
+  lockedAt      DateTime?
+  lockedById    String?
+  lockedBy      Teacher?      @relation("LockedLabs", fields: [lockedById], references: [id])
   entries       LabEntry[]
 
   @@unique([subjectId, batchId, labNumber])
@@ -150,20 +156,20 @@ model LabSession {
 
 // A student's row for one lab: attendance + the 4 marks.
 model LabEntry {
-  id           String     @id @default(cuid())
-  sessionId    String
-  session      LabSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  studentId    String
-  student      Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  present      Boolean    @default(true)
-  scannedAt    DateTime?
-  recordMark   Float?     // read from the record photo
-  testMark     Float?     // read from the test-paper photo
-  portalMark1  Float?     // from the college portal
-  portalMark2  Float?     // from the college portal
-  sheets       Sheet[]
-  edits        MarkEdit[]
-  updatedAt    DateTime   @updatedAt
+  id          String     @id @default(cuid())
+  sessionId   String
+  session     LabSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  studentId   String
+  student     Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  present     Boolean    @default(true)
+  scannedAt   DateTime?
+  recordMark  Float? // read from the record photo
+  testMark    Float? // read from the test-paper photo
+  portalMark1 Float? // from the college portal
+  portalMark2 Float? // from the college portal
+  sheets      Sheet[]
+  edits       MarkEdit[]
+  updatedAt   DateTime   @updatedAt
 
   @@unique([sessionId, studentId])
 }
@@ -180,26 +186,45 @@ model Sheet {
   readLabNumber Int?
   overwrite     Boolean     @default(false)
   confidence    Float?
-  reason        String?     // shown to the student when rejected
+  reason        String? // shown to the student when rejected
   reasons       String[]    @default([]) // why it needs review (teacher-facing)
-  readings      Json?       // what each reader saw (Document AI, Claude), for the review screen + audit
-  focus         Json?       // normalized box of the mark on the photo, to zoom the review view
-  decidedBy     String?     // "auto" or the teacher id who accepted / edited / rejected
+  readings      Json? // what each reader saw (Document AI, Claude), for the review screen + audit
+  focus         Json? // normalized box of the mark on the photo, to zoom the review view
+  decidedBy     String? // "auto" or the teacher id who accepted / edited / rejected
   decidedAt     DateTime?
   createdAt     DateTime    @default(now())
 }
 
 // Audit trail: every manual change a teacher makes to a mark.
+// The mark audit log. APPEND-ONLY: a database trigger refuses UPDATE / DELETE / TRUNCATE
+// (prisma/sql/audit.sql), so not even our own code can rewrite history.
+// Restrict (not Cascade): an entry with history can't be deleted out from under its log.
 model MarkEdit {
   id        String   @id @default(cuid())
   entryId   String
-  entry     LabEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
-  teacherId String
+  entry     LabEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  teacherId String // who
   teacher   Teacher  @relation(fields: [teacherId], references: [id])
   field     String
   oldValue  Float?
   newValue  Float?
-  createdAt DateTime @default(now())
+  reason    String? // why (typed by the teacher, or "CSV import", "review: accept", ...)
+  ip        String? // from where
+  createdAt DateTime @default(now()) // when
+}
+
+// Other security-relevant actions (lab lock / unlock, ...). Also append-only.
+model AuditEvent {
+  id          String   @id @default(cuid())
+  actorUserId String
+  action      String // e.g. "LAB_LOCK", "LAB_UNLOCK"
+  targetType  String
+  targetId    String
+  reason      String?
+  ip          String?
+  createdAt   DateTime @default(now())
+
+  @@index([targetType, targetId])
 }
 
 // The batch's usual weekly lab slot. Used only to show *planned* labs on the
@@ -210,9 +235,9 @@ model LabSlot {
   batch     Batch   @relation(fields: [batchId], references: [id], onDelete: Cascade)
   subjectId String
   subject   Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  weekday   Int     // 1 = Monday … 7 = Sunday
-  start     String  // "14:00" (college local time)
-  end       String  // "16:00"
+  weekday   Int // 1 = Monday … 7 = Sunday
+  start     String // "14:00" (college local time)
+  end       String // "16:00"
   room      String?
 
   @@unique([batchId, subjectId, weekday])
@@ -223,7 +248,7 @@ model StudentNote {
   id        String   @id @default(cuid())
   studentId String
   student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  date      String   // YYYY-MM-DD in college local time
+  date      String // YYYY-MM-DD in college local time
   text      String
   createdAt DateTime @default(now())
 

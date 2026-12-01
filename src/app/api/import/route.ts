@@ -5,6 +5,7 @@ import { z } from "zod";
 import { authzResponse, currentTeacher, teacherSubjectBatch } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { MARK_FIELDS, type MarkField } from "@/lib/marks";
+import { clientIp } from "@/lib/request";
 import { Id, MarkText, parseOr400 } from "@/lib/validation";
 
 const Fields = z.object({ subject: Id, batch: Id });
@@ -94,6 +95,20 @@ export async function POST(req: Request) {
     }
   }
 
+  // A locked lab's marks are final: refuse the whole file (the DB trigger would too).
+  const locked = await db.labSession.findMany({
+    where: { subjectId, batchId, labNumber: { in: labNumbers }, lockedAt: { not: null } },
+    select: { labNumber: true },
+  });
+  if (locked.length)
+    return NextResponse.json(
+      { error: `Lab ${locked.map((l) => l.labNumber).join(", ")} is locked. Nothing was imported.` },
+      { status: 409 },
+    );
+
+  const ip = await clientIp(req.headers);
+  const reason = `CSV import (${file.name.replace(/[^\w.\- ]/g, "").slice(0, 80) || "file"})`;
+
   // Phase 2: SAVE everything in one transaction: all of it lands, or none of it does
   // (marks and their audit entries included).
   let updated = 0;
@@ -133,6 +148,8 @@ export async function POST(req: Request) {
           field: `${f} (csv)`,
           oldValue: existing?.[f] ?? null,
           newValue: data[f] ?? null,
+          reason,
+          ip,
         }));
         if (edits.length) await tx.markEdit.createMany({ data: edits });
         updated++;

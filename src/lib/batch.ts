@@ -92,7 +92,7 @@ export async function ledgerFor(batchId: string, subjectId: string, maxMark: num
     return { id: s.id, usn: s.usn, name: s.name, cells, summary: summarise(entries, maxMark) };
   });
 
-  const labs = sessions.map((s) => ({ id: s.id, labNumber: s.labNumber, status: s.status }));
+  const labs = sessions.map((s) => ({ id: s.id, labNumber: s.labNumber, status: s.status, locked: s.lockedAt != null }));
   return { rows, labs, students };
 }
 

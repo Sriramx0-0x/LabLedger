@@ -53,8 +53,9 @@ export default async function ClassPage({ params }: { params: Promise<{ code: st
       <ClassStats rows={rows} maxMark={subject.maxMark} />
       <ClassLedger
         rows={rows}
-        labs={labs.map((l) => ({ id: l.id, labNumber: l.labNumber, live: l.status === "OPEN" }))}
+        labs={labs.map((l) => ({ id: l.id, labNumber: l.labNumber, live: l.status === "OPEN", locked: l.locked }))}
         maxMark={subject.maxMark}
+        canUnlock={session.role === "ADMIN"}
       />
     </PageFrame>
   );

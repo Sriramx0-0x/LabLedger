@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 /**
  * DEMO SEED: every name, USN and mark here is fake.
  * Replace with the real roster before launch (see docs/product.md → "Going live").
@@ -100,8 +101,19 @@ function markFor(profile: number, maxMark: number) {
   return Math.max(0, Math.min(maxMark, Math.round(v)));
 }
 
+// Tables whose rows the database protects with triggers (prisma/sql/audit.sql).
+const PROTECTED = ['"MarkEdit"', '"AuditEvent"', '"LabEntry"'];
+
 async function main() {
+  // Make sure the database rules exist (safe to re-run), so dev and tests always run with them.
+  execSync("pnpm -s db:sql", { stdio: "inherit" });
+
+  // Wiping demo data deletes audit rows, which the triggers rightly refuse. Only the table
+  // OWNER may switch user triggers off; the app's own DB role can't (see step 9: RLS + app role).
+  // Inside one transaction, so the triggers are back on even if the wipe fails.
   await db.$transaction([
+    ...PROTECTED.map((t) => db.$executeRawUnsafe(`ALTER TABLE ${t} DISABLE TRIGGER USER`)),
+    db.auditEvent.deleteMany(),
     db.studentNote.deleteMany(),
     db.labSlot.deleteMany(),
     db.markEdit.deleteMany(),
@@ -116,6 +128,7 @@ async function main() {
     db.subject.deleteMany(),
     db.teacher.deleteMany(),
     db.user.deleteMany(),
+    ...PROTECTED.map((t) => db.$executeRawUnsafe(`ALTER TABLE ${t} ENABLE TRIGGER USER`)),
   ]);
 
   const subjects = await Promise.all([

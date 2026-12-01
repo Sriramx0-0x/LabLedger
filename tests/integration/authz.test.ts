@@ -16,6 +16,8 @@ const auth = vi.hoisted(() => ({ session: null as null | { userId: string; role:
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+// Server actions read the caller's IP from request headers; pretend it came from 203.0.113.7 (a documentation IP).
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-real-ip": "203.0.113.7" }) }));
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
     throw new Error(`REDIRECT ${to}`);
@@ -35,7 +37,7 @@ vi.mock("@/lib/session", () => ({
 }));
 
 const { db } = await import("@/lib/db");
-const { updateEntry, startLab } = await import("@/app/actions/teacher");
+const { updateEntry, startLab, lockLab, unlockLab } = await import("@/app/actions/teacher");
 const importRoute = await import("@/app/api/import/route");
 const exportRoute = await import("@/app/api/export/route");
 const liveRoute = await import("@/app/api/sessions/[id]/live/route");
@@ -358,5 +360,101 @@ describe("input validation (zod) on the real routes", () => {
     asTeacher();
     const res = await imageRoute.GET(new Request("https://localhost"), { params: Promise.resolve({ id: "x y" }) });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("audit log is append-only (enforced by Postgres, not just our code)", () => {
+  it("records who, when, from where, and why", async () => {
+    asTeacher();
+    const f = entryForm(inBatch.id, "4");
+    f.set("reason", "rechecked the record book");
+    expect(await updateEntry(undefined, f)).toEqual({ ok: true });
+    const last = await db.markEdit.findFirstOrThrow({ orderBy: { createdAt: "desc" } });
+    expect(last).toMatchObject({ field: "recordMark", newValue: 4, reason: "rechecked the record book", ip: "203.0.113.7" });
+    expect(last.teacherId).toBeTruthy();
+  });
+
+  it("refuses UPDATE of an audit row", async () => {
+    const row = await db.markEdit.findFirstOrThrow();
+    await expect(db.markEdit.update({ where: { id: row.id }, data: { newValue: 0 } })).rejects.toThrow(/append-only/);
+  });
+
+  it("refuses DELETE and TRUNCATE", async () => {
+    const before = await db.markEdit.count();
+    await expect(db.markEdit.deleteMany()).rejects.toThrow(/append-only/);
+    await expect(db.$executeRawUnsafe('TRUNCATE "MarkEdit" CASCADE')).rejects.toThrow(/append-only/);
+    expect(await db.markEdit.count()).toBe(before);
+  });
+
+  it("an entry with history can't be deleted (no cascade wiping its log)", async () => {
+    const row = await db.markEdit.findFirstOrThrow();
+    await expect(db.labEntry.delete({ where: { id: row.entryId } })).rejects.toThrow();
+  });
+});
+
+describe("mark locking", () => {
+  let adminUserId = "";
+  beforeAll(async () => {
+    adminUserId = (
+      await db.user.upsert({
+        where: { loginId: "admin@labledger.dev" },
+        update: {},
+        create: { loginId: "admin@labledger.dev", name: "Admin", role: "ADMIN", passwordHash: "x" },
+      })
+    ).id;
+  });
+  const lockForm = (reason?: string) => {
+    const f = new FormData();
+    f.set("sessionId", labId);
+    if (reason) f.set("reason", reason);
+    return f;
+  };
+
+  it("a teacher of another subject can't lock it", async () => {
+    asOtherTeacher();
+    expect(await lockLab(undefined, lockForm())).toEqual({ error: "Not found" });
+  });
+
+  it("the subject's teacher locks a closed lab, and it's logged", async () => {
+    asTeacher();
+    expect(await lockLab(undefined, lockForm())).toEqual({ ok: true });
+    expect((await db.labSession.findUniqueOrThrow({ where: { id: labId } })).lockedAt).not.toBeNull();
+    expect(await db.auditEvent.count({ where: { action: "LAB_LOCK", targetId: labId, ip: "203.0.113.7" } })).toBe(1);
+  });
+
+  it("a locked lab refuses mark edits (app check)", async () => {
+    asTeacher();
+    expect(await updateEntry(undefined, entryForm(inBatch.id, "1"))).toEqual({
+      error: "This lab's marks are locked. Ask an admin to unlock it.",
+    });
+  });
+
+  it("a locked lab refuses mark edits even straight to the database (trigger)", async () => {
+    const e = await db.labEntry.findFirstOrThrow({ where: { sessionId: labId } });
+    await expect(db.labEntry.update({ where: { id: e.id }, data: { recordMark: 0 } })).rejects.toThrow(/locked/);
+  });
+
+  it("CSV import into a locked lab is refused whole", async () => {
+    asTeacher();
+    const f = new FormData();
+    f.set("file", new File([`USN,Lab 1 Record\n${inBatch.usn},5\n`], "m.csv", { type: "text/csv" }));
+    f.set("subject", subjectId);
+    f.set("batch", (await db.labSession.findUniqueOrThrow({ where: { id: labId } })).batchId);
+    const res = await importRoute.POST(new Request("https://localhost/api/import", { method: "POST", body: f }));
+    expect(res.status).toBe(409);
+  });
+
+  it("a teacher can't unlock; an admin can't unlock without a reason", async () => {
+    asTeacher();
+    expect(await unlockLab(undefined, lockForm("because I want to"))).toEqual({ error: "Only an admin can unlock marks." });
+    auth.session = { userId: adminUserId, role: "ADMIN", name: "Admin" };
+    expect((await unlockLab(undefined, lockForm()))?.error).toBeTruthy();
+  });
+
+  it("an admin unlocks with a reason, and the reason is logged", async () => {
+    auth.session = { userId: adminUserId, role: "ADMIN", name: "Admin" };
+    expect(await unlockLab(undefined, lockForm("portal upload had a typo"))).toEqual({ ok: true });
+    expect((await db.labSession.findUniqueOrThrow({ where: { id: labId } })).lockedAt).toBeNull();
+    expect(await db.auditEvent.count({ where: { action: "LAB_UNLOCK", targetId: labId, reason: "portal upload had a typo" } })).toBe(1);
   });
 });

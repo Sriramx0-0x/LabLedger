@@ -4,13 +4,14 @@
  * Red → yellow → green by score; ⚠ for consistently ≤ 2/5, ★ for all fives.
  * Sort by USN, name, average, attendance or trend. Click any cell to edit.
  */
-import { ArrowDown, ArrowUp, Eye, MagnifyingGlass, Star, TrendDown, TrendUp, Warning } from "@phosphor-icons/react";
+import { ArrowDown, ArrowUp, Eye, LockSimple, MagnifyingGlass, Star, TrendDown, TrendUp, Warning } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useMemo, useState } from "react";
 import type { LedgerCell, LedgerRow } from "@/lib/batch";
 import { fmt, TIER_COLOR, tierFor } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 import { EntryDialog } from "./entry-dialog";
+import { LabDialog, type LabInfo } from "./lab-dialog";
 import { type QueueItem, ReviewDialog } from "./review-dialog";
 
 type SortKey = "usn" | "name" | "average" | "attendance" | "trend";
@@ -28,17 +29,20 @@ export function ClassLedger({
   rows,
   labs,
   maxMark,
+  canUnlock = false,
 }: {
   rows: LedgerRow[];
-  labs: { id: string; labNumber: number; live: boolean }[];
+  labs: LabInfo[];
   maxMark: number;
+  canUnlock?: boolean;
 }) {
+  const [labOpen, setLabOpen] = useState<LabInfo | null>(null);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "usn", dir: 1 });
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const [reviewing, setReviewing] = useState<QueueItem[] | null>(null);
   const queue = useMemo(() => buildQueue(rows, labs), [rows, labs]);
-  const [editing, setEditing] = useState<{ row: LedgerRow; lab: { id: string; labNumber: number }; cell?: LedgerCell } | null>(null);
+  const [editing, setEditing] = useState<{ row: LedgerRow; lab: LabInfo; cell?: LedgerCell } | null>(null);
 
   const view = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -148,14 +152,18 @@ export function ClassLedger({
                 </SortHead>
                 {labs.map((l) => (
                   <th key={l.id} scope="col" className="px-1 py-2.5 text-center text-xs font-bold text-ink-2">
-                    <span
+                    <button
+                      type="button"
+                      onClick={() => setLabOpen(l)}
+                      aria-label={`Lab ${l.labNumber}${l.locked ? ", marks locked" : ""}: lock options`}
                       className={cn(
-                        "inline-flex size-7 items-center justify-center rounded-md",
-                        l.live && "bg-redpen text-primary-foreground",
+                        "inline-flex h-7 min-w-7 cursor-pointer items-center justify-center gap-0.5 rounded-md px-1 hover:bg-ink/10",
+                        l.live && "bg-redpen text-primary-foreground hover:bg-redpen",
                       )}
                     >
                       L{l.labNumber}
-                    </span>
+                      {l.locked && <LockSimple weight="bold" aria-hidden className="size-3" />}
+                    </button>
                   </th>
                 ))}
                 <SortHead sort={sort} onToggle={toggle} k="average" className="px-2 py-2.5 text-center">
@@ -254,6 +262,7 @@ export function ClassLedger({
       <Legend maxMark={maxMark} />
 
       {reviewing && <ReviewDialog queue={reviewing} maxMark={maxMark} onClose={() => setReviewing(null)} />}
+      {labOpen && <LabDialog lab={labOpen} canUnlock={canUnlock} onClose={() => setLabOpen(null)} />}
       {editing && (
         <EntryDialog key={`${editing.row.id}-${editing.lab.id}`} {...editing} maxMark={maxMark} onClose={() => setEditing(null)} />
       )}

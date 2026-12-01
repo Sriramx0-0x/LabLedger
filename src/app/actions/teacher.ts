@@ -5,11 +5,17 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 // Every action below starts with an authz helper (src/lib/authz.ts): it checks who
 // is signed in BEFORE any query about the request, then checks ownership.
-import { AuthzError, teacherLab, teacherLabStudent, teacherSheet, teacherSubjectBatch } from "@/lib/authz";
+import { AuthzError, currentUser, teacherLab, teacherLabStudent, teacherSheet, teacherSubjectBatch } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { MARK_FIELDS } from "@/lib/marks";
+import { clientIp } from "@/lib/request";
 import { safeLocalPath } from "@/lib/safe-redirect";
 import { formFields, Id, OptionalMark } from "@/lib/validation";
+
+const LOCKED = "This lab's marks are locked. Ask an admin to unlock it.";
+
+/** Optional "why" a teacher types next to a change. Plain text, short. */
+const Reason = z.string().trim().max(200).optional();
 
 const StartLab = z.object({
   subjectId: Id,
@@ -22,6 +28,11 @@ export async function startLab(formData: FormData) {
   const { subjectId, batchId, labNumber } = StartLab.parse(formFields(formData, ["subjectId", "batchId", "labNumber"]));
   const { teacher, subject } = await teacherSubjectBatch(subjectId, batchId);
   if (labNumber > subject.labCount) throw new Error("Lab number out of range");
+  const existing = await db.labSession.findUnique({
+    where: { subjectId_batchId_labNumber: { subjectId, batchId, labNumber } },
+    select: { lockedAt: true },
+  });
+  if (existing?.lockedAt) throw new Error(LOCKED);
 
   // One live lab per batch at a time.
   await db.labSession.updateMany({
@@ -45,6 +56,7 @@ const UpdateEntry = z.object({
   testMark: Mark,
   portalMark1: Mark,
   portalMark2: Mark,
+  reason: Reason,
 });
 
 export type EntryState = { ok?: boolean; error?: string } | undefined;
@@ -52,10 +64,10 @@ export type EntryState = { ok?: boolean; error?: string } | undefined;
 /** Teacher override of a student's lab entry, written to the audit log. */
 export async function updateEntry(_prev: EntryState, formData: FormData): Promise<EntryState> {
   const parsed = UpdateEntry.safeParse(
-    formFields(formData, ["sessionId", "studentId", "present", "recordMark", "testMark", "portalMark1", "portalMark2"]),
+    formFields(formData, ["sessionId", "studentId", "present", "recordMark", "testMark", "portalMark1", "portalMark2", "reason"]),
   );
   if (!parsed.success) return { error: "Marks must be whole numbers." };
-  const { sessionId, studentId, present, ...marks } = parsed.data;
+  const { sessionId, studentId, present, reason, ...marks } = parsed.data;
   let ctx: Awaited<ReturnType<typeof teacherLabStudent>>;
   try {
     ctx = await teacherLabStudent(sessionId, studentId);
@@ -64,6 +76,8 @@ export async function updateEntry(_prev: EntryState, formData: FormData): Promis
     throw e;
   }
   const { teacher, lab: session } = ctx;
+  // Friendly message here; the database trigger (prisma/sql/audit.sql) would refuse it anyway.
+  if (session.lockedAt) return { error: LOCKED };
 
   for (const f of MARK_FIELDS) {
     const v = marks[f];
@@ -71,6 +85,7 @@ export async function updateEntry(_prev: EntryState, formData: FormData): Promis
   }
 
   const isPresent = present === "on";
+  const ip = await clientIp();
   // One transaction: the mark change and its audit entries are saved together or not at all,
   // so a mark can never change without a record of who changed it.
   await db.$transaction(async (tx) => {
@@ -81,18 +96,14 @@ export async function updateEntry(_prev: EntryState, formData: FormData): Promis
       update: { present: isPresent, ...marks },
     });
 
-    const edits: { entryId: string; teacherId: string; field: string; oldValue: number | null; newValue: number | null }[] =
-      MARK_FIELDS.filter((f) => (before?.[f] ?? null) !== marks[f]).map((f) => ({
-        entryId: entry.id,
-        teacherId: teacher.id,
-        field: f,
-        oldValue: before?.[f] ?? null,
-        newValue: marks[f],
-      }));
+    // who (teacherId) · when (createdAt) · from where (ip) · why (reason)
+    const who = { entryId: entry.id, teacherId: teacher.id, reason: reason || null, ip };
+    const edits: (typeof who & { field: string; oldValue: number | null; newValue: number | null })[] = MARK_FIELDS.filter(
+      (f) => (before?.[f] ?? null) !== marks[f],
+    ).map((f) => ({ ...who, field: f, oldValue: before?.[f] ?? null, newValue: marks[f] }));
     if ((before?.present ?? false) !== isPresent)
       edits.push({
-        entryId: entry.id,
-        teacherId: teacher.id,
+        ...who,
         field: "present",
         oldValue: before?.present ? 1 : 0,
         newValue: isPresent ? 1 : 0,
@@ -137,6 +148,7 @@ export async function reviewSheet(input: z.input<typeof Review>): Promise<Review
     throw e;
   }
   const { teacher, sheet } = ctx;
+  if (sheet.entry.session.lockedAt) return { ok: false, error: LOCKED };
   if (sheet.status !== "NEEDS_REVIEW") return { ok: false, error: "Already decided" };
   const max = sheet.entry.session.subject.maxMark;
   const field = sheet.kind === "RECORD" ? "recordMark" : "testMark";
@@ -172,7 +184,71 @@ export async function reviewSheet(input: z.input<typeof Review>): Promise<Review
         field: `${field} (review: ${action === "edit" ? `edited from ${sheet.readMark ?? "unread"}` : "accepted reader"})`,
         oldValue: sheet.entry[field],
         newValue: value,
+        reason: note || `review: ${action}`,
+        ip: await clientIp(),
       },
+    }),
+  ]);
+  revalidatePath("/teacher", "layout");
+  return { ok: true };
+}
+
+/* ───────────────────────────── mark locking ───────────────────────────── */
+
+export type LockState = { ok?: boolean; error?: string } | undefined;
+
+/**
+ * Lock a finished lab: from now on no mark or attendance in it can change, by
+ * anyone, until an admin unlocks it. Use it once marks are final (e.g. sent to
+ * the college portal). The database enforces it too (labentry_locked trigger).
+ */
+export async function lockLab(_prev: LockState, formData: FormData): Promise<LockState> {
+  const id = Id.safeParse(formData.get("sessionId"));
+  if (!id.success) return { error: "Bad lab" };
+  let ctx: Awaited<ReturnType<typeof teacherLab>>;
+  try {
+    ctx = await teacherLab(id.data);
+  } catch (e) {
+    if (e instanceof AuthzError) return { error: e.message };
+    throw e;
+  }
+  if (ctx.lab.status !== "CLOSED") return { error: "End the lab before locking its marks." };
+  if (ctx.lab.lockedAt) return { ok: true };
+  const ip = await clientIp();
+  await db.$transaction([
+    db.labSession.update({ where: { id: id.data }, data: { lockedAt: new Date(), lockedById: ctx.teacher.id } }),
+    db.auditEvent.create({
+      data: { actorUserId: ctx.session.userId, action: "LAB_LOCK", targetType: "LabSession", targetId: id.data, ip },
+    }),
+  ]);
+  revalidatePath("/teacher", "layout");
+  return { ok: true };
+}
+
+const Unlock = z.object({
+  sessionId: Id,
+  reason: z.string().trim().min(5, "Say why (at least 5 characters)").max(200),
+});
+
+/** Admin only, with a reason. The reason and who/when/IP go to the append-only AuditEvent log. */
+export async function unlockLab(_prev: LockState, formData: FormData): Promise<LockState> {
+  const parsed = Unlock.safeParse(formFields(formData, ["sessionId", "reason"]));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid" };
+  const { sessionId, reason } = parsed.data;
+  let user: Awaited<ReturnType<typeof currentUser>>;
+  try {
+    user = await currentUser();
+    if (user.role !== "ADMIN") return { error: "Only an admin can unlock marks." };
+  } catch (e) {
+    if (e instanceof AuthzError) return { error: e.message };
+    throw e;
+  }
+  if (!(await db.labSession.findUnique({ where: { id: sessionId }, select: { id: true } }))) return { error: "Not found" };
+  const ip = await clientIp();
+  await db.$transaction([
+    db.labSession.update({ where: { id: sessionId }, data: { lockedAt: null, lockedById: null } }),
+    db.auditEvent.create({
+      data: { actorUserId: user.userId, action: "LAB_UNLOCK", targetType: "LabSession", targetId: sessionId, reason, ip },
     }),
   ]);
   revalidatePath("/teacher", "layout");
