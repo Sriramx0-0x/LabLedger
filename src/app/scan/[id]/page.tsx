@@ -6,6 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { STREAM_LABEL } from "@/lib/college";
 import { db } from "@/lib/db";
 import { isLive, verifyToken } from "@/lib/qr-token";
+import { hit, RULES } from "@/lib/rate-limit";
 import { studentForSession } from "@/lib/scan";
 import { Id } from "@/lib/validation";
 
@@ -65,7 +66,14 @@ export default async function ScanPage({
 
   if (!entry?.present) {
     // First scan → needs a fresh token from the teacher's screen.
-    if (!t || !verifyToken(lab.secret, t))
+    // Wrong codes are counted per student: guessing the 96-bit token is already hopeless,
+    // and this keeps it that way (and stops a script hammering the page).
+    const bad = !t || !verifyToken(lab.secret, t);
+    if (bad && !hit(`qr-bad:${student.id}`, RULES.qrBadToken).ok)
+      return (
+        <Notice eyebrow="slow down" title="Too many wrong codes" body="Wait a few minutes, then scan the code on your teacher's screen." />
+      );
+    if (bad)
       return (
         <Notice
           eyebrow="hmm"

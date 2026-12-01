@@ -5,6 +5,7 @@ import { z } from "zod";
 import { authzResponse, currentTeacher, teacherSubjectBatch } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { MARK_FIELDS, type MarkField } from "@/lib/marks";
+import { hit, RULES, waitText } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request";
 import { Id, MarkText, parseOr400 } from "@/lib/validation";
 
@@ -23,11 +24,18 @@ const COLUMN: Record<string, MarkField | "present"> = {
 /** Imports the same CSV layout /api/export produces. Unknown USNs are skipped, never created. */
 export async function POST(req: Request) {
   // Check the caller BEFORE reading the upload, so a stranger can't make us parse a 2 MB body.
+  let me: Awaited<ReturnType<typeof currentTeacher>>;
   try {
-    await currentTeacher();
+    me = await currentTeacher();
   } catch (e) {
     return authzResponse(e);
   }
+  const rl = hit(`csv:${me.teacher.id}`, RULES.csvImport);
+  if (!rl.ok)
+    return NextResponse.json(
+      { error: `Too many imports. Try again in ${waitText(rl.retryAfterSec)}.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
+    );
 
   const form = await req.formData();
   const file = form.get("file");

@@ -5,6 +5,7 @@ import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { isLive } from "@/lib/qr-token";
+import { hit, RULES, waitText } from "@/lib/rate-limit";
 import { type DevHint, readSheet } from "@/lib/reader";
 import { studentForSession } from "@/lib/scan";
 import { IdParams, parseOr400, SheetKind } from "@/lib/validation";
@@ -30,6 +31,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { lab, entry } = ctx;
   if (!isLive(lab)) return NextResponse.json({ error: "The lab is closed. Submissions are locked.", locked: true }, { status: 409 });
   if (!entry?.present) return NextResponse.json({ error: "Scan the lab QR first." }, { status: 409 });
+
+  // Each photo costs a paid OCR call: cap uploads per student BEFORE reading the body.
+  const rl = hit(`sheet:${ctx.student.id}`, RULES.sheetUpload);
+  if (!rl.ok)
+    return NextResponse.json(
+      { error: `Too many photos. Try again in ${waitText(rl.retryAfterSec)}.` },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
+    );
 
   const form = await req.formData();
   const kindParsed = SheetKind.safeParse(form.get("kind"));

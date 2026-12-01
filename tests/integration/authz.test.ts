@@ -38,6 +38,8 @@ vi.mock("@/lib/session", () => ({
 
 const { db } = await import("@/lib/db");
 const { updateEntry, startLab, lockLab, unlockLab } = await import("@/app/actions/teacher");
+const { login } = await import("@/app/actions/auth");
+const rateLimit = await import("@/lib/rate-limit");
 const importRoute = await import("@/app/api/import/route");
 const exportRoute = await import("@/app/api/export/route");
 const liveRoute = await import("@/app/api/sessions/[id]/live/route");
@@ -456,5 +458,36 @@ describe("mark locking", () => {
     expect(await unlockLab(undefined, lockForm("portal upload had a typo"))).toEqual({ ok: true });
     expect((await db.labSession.findUniqueOrThrow({ where: { id: labId } })).lockedAt).toBeNull();
     expect(await db.auditEvent.count({ where: { action: "LAB_UNLOCK", targetId: labId, reason: "portal upload had a typo" } })).toBe(1);
+  });
+});
+
+describe("rate limits", () => {
+  const loginForm = (loginId: string, password: string) => {
+    const f = new FormData();
+    f.set("role", "TEACHER");
+    f.set("loginId", loginId);
+    f.set("password", password);
+    return f;
+  };
+
+  it("5 wrong passwords lock that account for a while, even for the RIGHT password", async () => {
+    rateLimit.resetAll();
+    signedOut();
+    for (let i = 0; i < 5; i++)
+      expect(await login(undefined, loginForm("teacher@labledger.dev", "guess"))).toEqual({ error: "That ID and password don't match." });
+    const r = await login(undefined, loginForm("teacher@labledger.dev", "teacher123"));
+    expect(r?.error).toMatch(/Too many sign-in attempts/);
+  });
+
+  it("the lock is per account: another account still works normally", async () => {
+    expect(await login(undefined, loginForm("other-teacher@labledger.dev", "guess"))).toEqual({
+      error: "That ID and password don't match.",
+    });
+  });
+
+  it("an ID that doesn't exist is limited the same way (the limit doesn't reveal which IDs are real)", async () => {
+    for (let i = 0; i < 5; i++) await login(undefined, loginForm("nobody@labledger.dev", "x"));
+    expect((await login(undefined, loginForm("nobody@labledger.dev", "x")))?.error).toMatch(/Too many/);
+    rateLimit.resetAll();
   });
 });
