@@ -65,10 +65,20 @@ export default async function ScanPage({
     );
 
   if (!entry?.present) {
-    // First scan → needs a fresh token from the teacher's screen.
-    // Wrong codes are counted per student: guessing the 96-bit token is already hopeless,
+    // First scan → needs a CURRENT code from the teacher's screen (it changes every 60 s, see qr-token.ts).
+    const check = t ? verifyToken(lab.secret, t) : "invalid";
+    // An old-but-real code is honest bad luck (slow sign-in, code flipped mid-scan): say so, don't count it.
+    if (check === "expired")
+      return (
+        <Notice
+          eyebrow="code changed"
+          title="That code has expired"
+          body="The code on your teacher's screen changes every minute. Scan it again now. You're signed in, so it takes a second."
+        />
+      );
+    // Wrong codes ARE counted per student: guessing the 96-bit code is already hopeless,
     // and this keeps it that way (and stops a script hammering the page).
-    const bad = !t || !verifyToken(lab.secret, t);
+    const bad = check === "invalid";
     if (bad && !hit(`qr-bad:${student.id}`, RULES.qrBadToken).ok)
       return (
         <Notice eyebrow="slow down" title="Too many wrong codes" body="Wait a few minutes, then scan the code on your teacher's screen." />

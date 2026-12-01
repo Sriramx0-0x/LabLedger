@@ -1,7 +1,8 @@
 "use client";
 /**
  * The teacher's QR screen: meant for the lab projector or monitor.
- * - one QR for the whole lab; it stops working when End lab is pressed
+ * - the QR changes every 60 s (src/lib/qr-token.ts) so a forwarded photo goes stale;
+ *   the screen polls, so the new code just appears. End lab stops every code.
  * - live roster fills as students scan and their sheets are read (polled)
  * - Screen Wake Lock keeps the display awake while the lab is open, so the
  *   QR stays visible on the projector
@@ -23,7 +24,7 @@ type SheetInfo = {
   reason: string | null;
 } | null;
 type RosterRow = { id: string; usn: string; name: string; present: boolean; scannedAt: string | null; record: SheetInfo; test: SheetInfo };
-type Live = { status: "OPEN"; token: string; roster: RosterRow[] } | { status: "CLOSED" };
+type Live = { status: "OPEN"; token: string; changesInMs: number; roster: RosterRow[] } | { status: "CLOSED" };
 
 const POLL_MS = 3000;
 
@@ -44,6 +45,7 @@ export function LiveSession({
 }) {
   const [live, setLive] = useState<Live | null>(null);
   const [origin, setOrigin] = useState("");
+  const [changesAt, setChangesAt] = useState<number | null>(null);
 
   useEffect(() => setOrigin(window.location.origin), []);
 
@@ -53,7 +55,11 @@ export function LiveSession({
     const poll = async () => {
       try {
         const res = await fetch(`/api/sessions/${id}/live`, { cache: "no-store" });
-        if (res.ok && alive) setLive((await res.json()) as Live);
+        if (res.ok && alive) {
+          const d = (await res.json()) as Live;
+          setLive(d);
+          if (d.status === "OPEN") setChangesAt(Date.now() + d.changesInMs); // local clock, server's interval
+        }
       } catch {
         /* network blip: try again next tick */
       }
@@ -119,7 +125,9 @@ export function LiveSession({
             </AnimatePresence>
           </div>
         </div>
-        <p className="mt-8 text-sm text-ink-3">One code for the whole lab. It stops working when you end the lab.</p>
+        <p className="mt-8 text-sm text-ink-3">
+          The code changes every minute, so a photo of it can't be forwarded for later. {changesAt && <NextCodeIn at={changesAt} />}
+        </p>
         {awake === "on" && (
           <p className="mt-1 flex items-center gap-1.5 text-xs text-moss">
             <Lightbulb weight="fill" /> screen stays on while the lab is open
@@ -224,6 +232,21 @@ function SheetBadge({ label, s }: { label: string; s: SheetInfo }) {
       className={cn("inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold", map.cls)}
     >
       <map.Icon weight="bold" className={s.status === "PROCESSING" ? "animate-spin" : ""} /> {label} {map.text}
+    </span>
+  );
+}
+
+/** "New code in 34 s": ticks locally between polls. Marked volatile so screenshots mask it. */
+function NextCodeIn({ at }: { at: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const s = Math.max(0, Math.ceil((at - now) / 1000));
+  return (
+    <span data-volatile className="whitespace-nowrap font-mono tabular-nums">
+      New code in {s} s
     </span>
   );
 }

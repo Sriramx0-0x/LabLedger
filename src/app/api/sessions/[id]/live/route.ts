@@ -43,5 +43,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     };
   });
 
-  return NextResponse.json({ status: "OPEN", token: tokenFor(s.secret), roster });
+  const { token, changesAt } = tokenFor(s.secret); // the code changes every 60 s
+  // "ms until it changes", not a timestamp: the projector PC's clock may not match the server's
+  const changesInMs = changesAt - Date.now();
+  return NextResponse.json({ status: "OPEN", token, changesInMs, roster }, { headers: { "Cache-Control": "no-store" } });
 }
