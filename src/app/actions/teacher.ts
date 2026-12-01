@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { MARK_FIELDS } from "@/lib/marks";
-import { requireTeacher } from "@/lib/teacher";
+import { safeLocalPath } from "@/lib/safe-redirect";
+import { batchForSubject, requireTeacher } from "@/lib/teacher";
 
 async function assertTeachesSubject(subjectId: string) {
   const ctx = await requireTeacher();
@@ -25,6 +26,7 @@ export async function startLab(formData: FormData) {
   const { teacher } = await assertTeachesSubject(subjectId);
   const subject = await db.subject.findUniqueOrThrow({ where: { id: subjectId } });
   if (labNumber > subject.labCount) throw new Error("Lab number out of range");
+  if (!(await batchForSubject(batchId, subject))) throw new Error("That batch doesn't take this subject");
 
   // One live lab per batch at a time.
   await db.labSession.updateMany({
@@ -65,31 +67,39 @@ export async function updateEntry(_prev: EntryState, formData: FormData): Promis
     if (v != null && v > session.subject.maxMark) return { error: `Marks are out of ${session.subject.maxMark}.` };
   }
 
-  const before = await db.labEntry.findUnique({ where: { sessionId_studentId: { sessionId, studentId } } });
-  const isPresent = present === "on";
-  const entry = await db.labEntry.upsert({
-    where: { sessionId_studentId: { sessionId, studentId } },
-    create: { sessionId, studentId, present: isPresent, ...marks },
-    update: { present: isPresent, ...marks },
-  });
+  // The studentId came from the browser: it must be a student of the batch this lab was held for.
+  const student = await db.student.findUnique({ where: { id: studentId }, select: { batchId: true } });
+  if (!student || student.batchId !== session.batchId) return { error: "That student isn't in this lab's batch." };
 
-  const edits: { entryId: string; teacherId: string; field: string; oldValue: number | null; newValue: number | null }[] =
-    MARK_FIELDS.filter((f) => (before?.[f] ?? null) !== marks[f]).map((f) => ({
-      entryId: entry.id,
-      teacherId: teacher.id,
-      field: f,
-      oldValue: before?.[f] ?? null,
-      newValue: marks[f],
-    }));
-  if ((before?.present ?? false) !== isPresent)
-    edits.push({
-      entryId: entry.id,
-      teacherId: teacher.id,
-      field: "present",
-      oldValue: before?.present ? 1 : 0,
-      newValue: isPresent ? 1 : 0,
+  const isPresent = present === "on";
+  // One transaction: the mark change and its audit entries are saved together or not at all,
+  // so a mark can never change without a record of who changed it.
+  await db.$transaction(async (tx) => {
+    const before = await tx.labEntry.findUnique({ where: { sessionId_studentId: { sessionId, studentId } } });
+    const entry = await tx.labEntry.upsert({
+      where: { sessionId_studentId: { sessionId, studentId } },
+      create: { sessionId, studentId, present: isPresent, ...marks },
+      update: { present: isPresent, ...marks },
     });
-  if (edits.length) await db.markEdit.createMany({ data: edits });
+
+    const edits: { entryId: string; teacherId: string; field: string; oldValue: number | null; newValue: number | null }[] =
+      MARK_FIELDS.filter((f) => (before?.[f] ?? null) !== marks[f]).map((f) => ({
+        entryId: entry.id,
+        teacherId: teacher.id,
+        field: f,
+        oldValue: before?.[f] ?? null,
+        newValue: marks[f],
+      }));
+    if ((before?.present ?? false) !== isPresent)
+      edits.push({
+        entryId: entry.id,
+        teacherId: teacher.id,
+        field: "present",
+        oldValue: before?.present ? 1 : 0,
+        newValue: isPresent ? 1 : 0,
+      });
+    if (edits.length) await tx.markEdit.createMany({ data: edits });
+  });
 
   revalidatePath("/teacher", "layout");
   return { ok: true };
@@ -97,11 +107,10 @@ export async function updateEntry(_prev: EntryState, formData: FormData): Promis
 
 export async function closeLab(formData: FormData) {
   const id = String(formData.get("sessionId"));
-  const back = String(formData.get("back") ?? "/teacher");
   const s = await db.labSession.findUniqueOrThrow({ where: { id } });
   await assertTeachesSubject(s.subjectId);
   await db.labSession.update({ where: { id }, data: { status: "CLOSED", closedAt: new Date() } });
-  redirect(back.startsWith("/") ? back : "/teacher");
+  redirect(safeLocalPath(formData.get("back"), "/teacher"));
 }
 
 const Review = z.object({

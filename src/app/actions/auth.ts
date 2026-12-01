@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { safeLocalPath } from "@/lib/safe-redirect";
 import { createSession, destroySession } from "@/lib/session";
 
 const LoginSchema = z.object({
@@ -34,8 +35,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   }
 
   await createSession({ userId: user.id, role: user.role, name: user.name });
-  const safeNext = next?.startsWith("/") && !next.startsWith("//") ? next : null;
-  redirect(safeNext ?? (user.role === "STUDENT" ? "/student" : "/teacher"));
+  redirect(safeLocalPath(next, user.role === "STUDENT" ? "/student" : "/teacher"));
 }
 
 export async function logout() {

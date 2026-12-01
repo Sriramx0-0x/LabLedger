@@ -18,6 +18,7 @@ fi
 echo "▸ typecheck"; pnpm -s typecheck
 echo "▸ lint";      pnpm -s lint
 echo "▸ unit tests"; pnpm -s test:unit
+echo "▸ authorization tests"; pnpm -s test:authz
 echo "▸ visual regression"
 if ! pnpm -s test:visual; then
   echo

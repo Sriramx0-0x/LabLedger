@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
     db.batch.findUnique({ where: { id: batchId }, include: { section: true } }),
     db.teacher.findUnique({ where: { userId: session.userId }, include: { subjects: true } }),
   ]);
-  if (!subject || !batch) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!subject || !batch || batch.section.year !== subject.year) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (session.role !== "ADMIN" && !teacher?.subjects.some((s) => s.subjectId === subjectId))
     return NextResponse.json({ error: "Not your subject" }, { status: 403 });
 

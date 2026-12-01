@@ -19,6 +19,7 @@
     "test:visual:update": "playwright test --update-snapshots",
     "checkpoint": "bash scripts/checkpoint.sh",
     "test:unit": "vitest run",
+    "test:authz": "vitest run --config vitest.integration.mts",
     "eval:reader": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/eval-reader.ts",
     "reader:report": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/reader-report.ts"
   },
