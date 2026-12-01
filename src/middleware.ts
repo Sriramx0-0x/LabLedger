@@ -12,6 +12,8 @@
  *                  are trusted too, so we don't have to list every file.
  *
  * The fixed headers (HSTS, Permissions-Policy, ...) live in next.config.ts.
+ *
+ * Also: the CSRF Origin check for /api (see sameOrigin below).
  */
 import { type NextRequest, NextResponse } from "next/server";
 
@@ -36,7 +38,36 @@ export function buildCsp(nonce: string, dev: boolean) {
   ].join("; ");
 }
 
+/**
+ * CSRF defence for API routes. A request that CHANGES something (POST, PUT,
+ * PATCH, DELETE) must come from one of our own pages: the browser sets the
+ * Origin header itself and page scripts can't forge it. Server actions get
+ * the same check from Next automatically; plain /api routes don't, hence this.
+ *
+ * Why not rely on SameSite=Lax cookies alone: "same-site" ignores the port, so
+ * another app on this machine (e.g. :8080) still gets our cookie sent along.
+ * Origin compares scheme + host + port.
+ */
+const UNSAFE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+export function sameOrigin(req: NextRequest) {
+  if (!UNSAFE.has(req.method)) return true;
+  const origin = req.headers.get("origin");
+  if (!origin) return false; // every modern browser sends it on these methods; a missing one is suspicious
+  const host = process.env.TRUST_PROXY === "1" ? (req.headers.get("x-forwarded-host") ?? req.headers.get("host")) : req.headers.get("host");
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false; // "null" or garbage
+  }
+}
+
 export function middleware(req: NextRequest) {
+  if (req.nextUrl.pathname.startsWith("/api/")) {
+    if (!sameOrigin(req)) return NextResponse.json({ error: "Cross-site request refused" }, { status: 403 });
+    return NextResponse.next(); // API responses get their CSP from next.config.ts
+  }
+
   const nonce = btoa(crypto.randomUUID());
   const csp = buildCsp(nonce, process.env.NODE_ENV !== "production");
 
@@ -52,6 +83,7 @@ export function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
+    "/api/:path*",
     {
       // pages only: not API routes, built assets, or files like /sw.js and /brand/*.png
       source: "/((?!api|_next/static|_next/image|favicon.ico|.*\\.[a-z0-9]+$).*)",
