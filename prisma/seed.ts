@@ -96,7 +96,8 @@ function markFor(profile: number, maxMark: number) {
   if (profile === 3) return maxMark;
   const base = [1.6, 3.2, 4.3][profile] ?? 3;
   const v = base + (rand() - 0.5) * 1.6;
-  return Math.max(0, Math.min(maxMark, Math.round(v * 2) / 2));
+  // marks are whole numbers (same rule as src/lib/validation.ts MarkText)
+  return Math.max(0, Math.min(maxMark, Math.round(v)));
 }
 
 async function main() {

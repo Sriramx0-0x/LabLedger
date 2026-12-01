@@ -42,7 +42,7 @@ export function EntryDialog({
           <DialogTitle>
             {row.name} · <span className="text-pen">Lab {lab.labNumber}</span>
           </DialogTitle>
-          <DialogDescription>Each mark is out of {maxMark}. Leave a box blank if there's no mark yet.</DialogDescription>
+          <DialogDescription>Each mark is a whole number out of {maxMark}. Leave a box blank if there's no mark yet.</DialogDescription>
         </DialogHeader>
         <form action={action} className="space-y-5" data-focus-zone>
           <input type="hidden" name="sessionId" value={lab.id} />
@@ -69,9 +69,10 @@ export function EntryDialog({
                   </span>
                   <input
                     name={f}
-                    inputMode="decimal"
+                    inputMode="numeric"
                     defaultValue={cell?.[f] ?? ""}
-                    pattern="[0-9]*[.]?[0-9]*"
+                    pattern="[0-9]*"
+                    title={`A whole number from 0 to ${maxMark}`}
                     className="h-12 w-full rounded-xl border border-ink/15 bg-paper-light px-3 text-center font-display text-2xl font-semibold outline-none transition-shadow focus-visible:shadow-card"
                   />
                 </label>
