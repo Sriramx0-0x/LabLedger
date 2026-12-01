@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Caveat, Geist, Geist_Mono } from "next/font/google";
+import { headers } from "next/headers";
 import { Toaster } from "sonner";
 import { PageTurn } from "@/components/motion/page-turn";
 import { SmoothScroll } from "@/components/motion/smooth-scroll";
@@ -26,12 +27,15 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // The CSP nonce for this request (src/middleware.ts). Reading headers also makes every
+  // page render per request, which a nonce needs (a cached page would carry a stale one).
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="en" className={`${geist.variable} ${geistMono.variable} ${caveat.variable}`} suppressHydrationWarning>
       <head>
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: static, first-party pre-paint flag */}
-        <script dangerouslySetInnerHTML={{ __html: loaderSeenScript }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: loaderSeenScript }} />
         {["near", "mid", "far"].map((n) => (
           <link key={n} rel="preload" as="image" type="image/svg+xml" href={`/doodles/${n}.svg`} />
         ))}
