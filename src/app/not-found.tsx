@@ -4,11 +4,10 @@ import { buttonVariants } from "@/components/ui/button";
 export default function NotFound() {
   return (
     <main className="relative mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center px-5 text-center">
-      <p className="eyebrow text-pen">torn page</p>
-      <h1 className="font-display text-5xl font-semibold">This page isn&apos;t in the ledger</h1>
-      <p className="mt-3 text-ink-2">It may have moved, or you don&apos;t have access to it.</p>
+      <h1 className="text-4xl leading-tight font-bold">Page not found</h1>
+      <p className="mt-3 text-ink-2">The link may be old, or the page belongs to another account.</p>
       <Link href="/" className={`${buttonVariants({ size: "lg" })} mt-8`}>
-        Back to the start
+        Go to the start page
       </Link>
     </main>
   );

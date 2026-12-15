@@ -80,6 +80,7 @@ export async function ledgerFor(batchId: string, subjectId: string, maxMark: num
         testMark: e?.testMark ?? null,
         portalMark1: e?.portalMark1 ?? null,
         portalMark2: e?.portalMark2 ?? null,
+        codeMark: e?.codeMark ?? null,
       };
       if (sess.status === "CLOSED" || e) entries.push(like);
       cells[sess.labNumber] = {

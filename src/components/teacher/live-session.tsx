@@ -11,9 +11,10 @@ import { ArrowLeft, Camera, CheckCircle, CircleNotch, Eye, Lightbulb, Stop, XCir
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { closeLab } from "@/app/actions/teacher";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { pulse } from "@/lib/appearance";
 import { useWakeLock } from "@/lib/device";
 import { cn } from "@/lib/utils";
 
@@ -80,11 +81,28 @@ export function LiveSession({
   const url = live?.status === "OPEN" && origin ? `${origin}/scan/${id}?t=${live.token}` : "";
   const awake = useWakeLock(live?.status === "OPEN");
 
+  // Backdrop pulses: a blue wave from the QR card when the code rotates, a green
+  // halo round the roster when someone checks in. Not on first load.
+  const qrCard = useRef<HTMLDivElement>(null);
+  const rosterCard = useRef<HTMLElement>(null);
+  const lastUrl = useRef("");
+  const lastPresent = useRef<number | null>(null);
+  useEffect(() => {
+    if (!url) return;
+    if (lastUrl.current && lastUrl.current !== url) pulse(qrCard.current, "qr");
+    lastUrl.current = url;
+  }, [url]);
+  const isOpen = live?.status === "OPEN";
+  useEffect(() => {
+    if (!isOpen) return;
+    if (lastPresent.current !== null && present > lastPresent.current) pulse(rosterCard.current, "checkin");
+    lastPresent.current = present;
+  }, [present, isOpen]);
+
   if (live?.status === "CLOSED") {
     return (
       <main className="relative mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center px-4 text-center">
-        <p className="eyebrow text-pen">closed</p>
-        <h1 className="font-display text-5xl font-semibold">Lab {labNumber} has ended</h1>
+        <h1 className="text-4xl font-bold">Lab {labNumber} has ended</h1>
         <p className="mt-3 text-ink-2">Students can no longer scan in or submit sheets.</p>
         <Link href={back} className={cn(buttonVariants({ size: "lg" }), "mt-8")}>
           <ArrowLeft weight="bold" /> Back to the ledger
@@ -96,16 +114,14 @@ export function LiveSession({
   return (
     <main className="relative mx-auto grid min-h-dvh w-full max-w-[88rem] items-center gap-10 px-4 pb-12 pt-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:px-10">
       <section className="flex flex-col items-center text-center">
-        <p className="eyebrow text-pen">scan to sign in for</p>
-        <h1 className="font-display text-[clamp(3rem,2rem+4vw,6rem)] font-semibold leading-none">
-          Lab <span className="text-pen">{labNumber}</span>
-        </h1>
+        <p className="text-lg font-semibold text-ink-2">Scan to check in to</p>
+        <h1 className="text-[clamp(3rem,2rem+4vw,6rem)] leading-none font-bold">Lab {labNumber}</h1>
         <p className="mt-2 text-ink-2">
-          {subject} · {group}
+          {subject}, {group}
         </p>
 
         <div className="relative mt-8">
-          <div className="relative rounded-3xl border border-ink/15 bg-paper-light p-5 shadow-card">
+          <div ref={qrCard} className="relative rounded-3xl border border-ink/15 bg-[var(--qr-paper)] p-5 shadow-card">
             <AnimatePresence mode="popLayout">
               {url ? (
                 <motion.div
@@ -115,7 +131,14 @@ export function LiveSession({
                   exit={{ rotateY: -90, opacity: 0 }}
                   transition={{ duration: 0.35 }}
                 >
-                  <QRCodeSVG value={url} size={300} level="M" bgColor="transparent" fgColor="#1f1a14" className="size-[min(68vw,300px)]" />
+                  <QRCodeSVG
+                    value={url}
+                    size={300}
+                    level="M"
+                    bgColor="transparent"
+                    fgColor="var(--qr-ink)"
+                    className="size-[min(68vw,300px)]"
+                  />
                 </motion.div>
               ) : (
                 <div className="flex size-[min(68vw,300px)] items-center justify-center">
@@ -162,7 +185,7 @@ export function LiveSession({
         )}
       </section>
 
-      <section aria-label="Who's in" className="rounded-3xl border border-ink/15 bg-paper-light shadow-card">
+      <section ref={rosterCard} aria-label="Who's in" className="rounded-3xl border border-ink/15 bg-paper-light shadow-card">
         <header className="flex items-end justify-between border-b border-ink/15 px-6 py-4">
           <h2 className="font-display text-2xl font-semibold">Who&apos;s in</h2>
           <p className="font-display text-3xl font-semibold">
@@ -188,7 +211,9 @@ export function LiveSession({
                 (r.record?.status === "NEEDS_REVIEW" || r.test?.status === "NEEDS_REVIEW") &&
                   "shadow-[inset_0_0_0_999px_color-mix(in_oklab,var(--marker)_45%,transparent)]",
               )}
-              animate={r.present ? { backgroundColor: ["#e6efd9", "#fcfbf8"] } : {}}
+              animate={
+                r.present ? { backgroundColor: ["color-mix(in oklab, var(--moss) 18%, var(--paper-light))", "var(--paper-light)"] } : {}
+              }
               transition={{ duration: 1.2 }}
             >
               <span

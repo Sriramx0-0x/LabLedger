@@ -11,13 +11,23 @@
  */
 import { PrismaClient, type Role } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { sheetXml } from "../helpers/unzip";
 
 const auth = vi.hoisted(() => ({ session: null as null | { userId: string; role: Role; name: string } }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 // Server actions read the caller's IP from request headers; pretend it came from 203.0.113.7 (a documentation IP).
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-real-ip": "203.0.113.7" }) }));
+// cookies(): a tiny in-memory jar, so tests can see what an action set.
+const jar = vi.hoisted(() => new Map<string, string>());
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-real-ip": "203.0.113.7" }),
+  cookies: async () => ({
+    get: (k: string) => (jar.has(k) ? { name: k, value: jar.get(k) } : undefined),
+    set: (k: string, v: string) => void jar.set(k, v),
+    delete: (k: string) => void jar.delete(k),
+  }),
+}));
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
     throw new Error(`REDIRECT ${to}`);
@@ -43,6 +53,7 @@ const owner = new PrismaClient({ datasourceUrl: process.env.DATABASE_OWNER_URL }
 const studentRole = new PrismaClient({ datasourceUrl: process.env.DATABASE_STUDENT_URL });
 const { updateEntry, startLab, lockLab, unlockLab } = await import("@/app/actions/teacher");
 const { login } = await import("@/app/actions/auth");
+const { saveAppearance } = await import("@/app/actions/appearance");
 const rateLimit = await import("@/lib/rate-limit");
 const importRoute = await import("@/app/api/import/route");
 const exportRoute = await import("@/app/api/export/route");
@@ -234,17 +245,17 @@ describe("CSV import", () => {
   });
 });
 
-describe("CSV export", () => {
+describe("Excel export", () => {
   const get = async (batchId?: string) => {
     const batch = batchId ?? (await db.labSession.findUniqueOrThrow({ where: { id: labId } })).batchId;
     return exportRoute.GET(new NextRequest(`https://localhost/api/export?subject=${subjectId}&batch=${batch}`));
   };
 
-  it("positive control: the subject's teacher gets the CSV", async () => {
+  it("positive control: the subject's teacher gets the spreadsheet", async () => {
     asTeacher();
     const res = await get();
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain(inBatch.usn);
+    expect(await sheetXml(res)).toContain(inBatch.usn);
   });
 
   it("refuses a teacher of another subject (no class list leaks)", async () => {
@@ -341,8 +352,12 @@ describe("input validation (zod) on the real routes", () => {
   it("updateEntry refuses a decimal mark and writes nothing", async () => {
     asTeacher();
     const editsBefore = await db.markEdit.count();
-    expect(await updateEntry(undefined, entryForm(inBatch.id, "2.5"))).toEqual({ error: "Marks must be whole numbers." });
-    expect(await updateEntry(undefined, entryForm(inBatch.id, "1e0"))).toEqual({ error: "Marks must be whole numbers." });
+    expect(await updateEntry(undefined, entryForm(inBatch.id, "2.5"))).toEqual({
+      error: "Marks must be whole numbers (the code mark may have one decimal, like 3.5).",
+    });
+    expect(await updateEntry(undefined, entryForm(inBatch.id, "1e0"))).toEqual({
+      error: "Marks must be whole numbers (the code mark may have one decimal, like 3.5).",
+    });
     expect(await db.markEdit.count()).toBe(editsBefore);
   });
 
@@ -506,15 +521,24 @@ describe("rate limits", () => {
   });
 });
 
-describe("CSV export: formula injection", () => {
-  it("a cell starting with = is exported as text ('=...), so Excel won't run it", async () => {
+describe("Excel export: formula injection", () => {
+  it("a cell starting with = is exported as a text cell, never a formula, so Excel won't run it", async () => {
     asTeacher();
     const lab = await db.labSession.findUniqueOrThrow({ where: { id: labId } });
+    // Booby-trap a name for this test only, and always put the real one back,
+    // so the demo data never keeps it (it used to show up in the app afterwards).
+    const { name } = await owner.student.findUniqueOrThrow({ where: { id: inBatch.id }, select: { name: true } });
     await owner.student.update({ where: { id: inBatch.id }, data: { name: '=HYPERLINK("https://evil.example","click")' } });
-    const res = await exportRoute.GET(new NextRequest(`https://localhost/api/export?subject=${subjectId}&batch=${lab.batchId}`));
-    const csv = await res.text();
-    expect(csv).toContain(`"'=HYPERLINK(""https://evil.example"",""click"")"`);
-    expect(csv).not.toMatch(/(^|,)=HYPERLINK/m);
+    try {
+      const res = await exportRoute.GET(new NextRequest(`https://localhost/api/export?subject=${subjectId}&batch=${lab.batchId}`));
+      const sheet = await sheetXml(res);
+      // Written as an inline string (XML-escaped), so Excel shows it as text.
+      expect(sheet).toContain('t="inlineStr"');
+      expect(sheet).toContain("=HYPERLINK(&quot;https://evil.example&quot;,&quot;click&quot;)");
+      expect(sheet).not.toContain("<f>"); // no formula cells at all
+    } finally {
+      await owner.student.update({ where: { id: inBatch.id }, data: { name } });
+    }
   });
 });
 
@@ -580,6 +604,7 @@ describe("row-level security: the student database role", () => {
     );
     expect(rows.length).toBeGreaterThan(0);
     expect(Object.keys(rows[0] ?? {}).sort()).toEqual([
+      "code_mark",
       "lab_number",
       "portal_mark1",
       "portal_mark2",
@@ -589,5 +614,77 @@ describe("row-level security: the student database role", () => {
     ]);
     // without a signed-in student it returns nothing
     expect(await studentRole.$queryRaw<unknown[]>`SELECT * FROM labledger_classmate_marks(${subjectId})`).toEqual([]);
+  });
+});
+
+describe("appearance settings", () => {
+  const prefsOf = (usn: string) => owner.studentPreference.findFirst({ where: { student: { usn } } });
+
+  it("a student saves their own look; it lands on THEIR row only", async () => {
+    await asStudent();
+    expect(await saveAppearance({ backdrop: "MAZE", palette: "OCEAN", theme: "DARK" })).toEqual({ ok: true });
+    expect(await prefsOf("1LL26CS001")).toMatchObject({ backdrop: "MAZE", palette: "OCEAN", theme: "DARK" });
+    expect(await prefsOf(outsider.usn)).toBeNull();
+  });
+
+  it("there is no student id to swap: extra keys are refused, not ignored", async () => {
+    await asStudent();
+    const r = await saveAppearance({ backdrop: "SAND", studentId: outsider.id });
+    expect(r.ok).toBe(false);
+    expect(await prefsOf(outsider.usn)).toBeNull();
+  });
+
+  it("refuses values outside the lists (app check) and the database refuses them too", async () => {
+    await asStudent();
+    for (const bad of [{ backdrop: "<script>" }, { palette: "HOTPINK" }, { theme: 1 }, { pulses: "yes" }, {}, null, "MAZE"]) {
+      expect((await saveAppearance(bad)).ok).toBe(false);
+    }
+    const me = await owner.student.findFirstOrThrow({ where: { usn: "1LL26CS001" } });
+    await expect(owner.$executeRaw`UPDATE "StudentPreference" SET backdrop = 'NOPE' WHERE "studentId" = ${me.id}`).rejects.toThrow(
+      /invalid input value for enum/,
+    );
+  });
+
+  it("themes are student-only: a teacher can pick light/dark, nothing else", async () => {
+    asTeacher();
+    jar.clear();
+    const before = await owner.studentPreference.count();
+    expect(await saveAppearance({ theme: "LIGHT" })).toEqual({ ok: true });
+    expect(jar.get("ll_theme")).toBe("LIGHT");
+    // a background, colours or pulses from a teacher are refused on the server, even sent by hand
+    for (const look of [{ backdrop: "MAZE" }, { palette: "MINT" }, { pulses: false }, { theme: "DARK", backdrop: "SAND" }]) {
+      expect((await saveAppearance(look)).ok).toBe(false);
+    }
+    expect(jar.get("ll_theme")).toBe("LIGHT"); // the refused mixed request changed nothing
+    expect([jar.get("ll_backdrop"), jar.get("ll_palette"), jar.get("ll_pulses")]).toEqual([undefined, undefined, undefined]);
+    expect(await owner.studentPreference.count()).toBe(before);
+  });
+
+  it("signed out: only a theme cookie, nothing in the database", async () => {
+    signedOut();
+    const before = await owner.studentPreference.count();
+    expect((await saveAppearance({ palette: "MINT" })).ok).toBe(false);
+    expect(await owner.studentPreference.count()).toBe(before);
+  });
+
+  it("RLS: the student role can't read or write a classmate's preferences", async () => {
+    await asOtherStudent();
+    expect(await saveAppearance({ backdrop: "SAND" })).toEqual({ ok: true });
+    const mine = await owner.user.findUniqueOrThrow({ where: { loginId: "1LL26CS001" } });
+    const other = await owner.studentPreference.findFirstOrThrow({ where: { student: { usn: outsider.usn } } });
+    const r = await studentRole.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.user_id', ${mine.id}, true)`;
+      return {
+        seen: await tx.studentPreference.findMany({ select: { studentId: true } }),
+        changed: await tx.studentPreference.updateMany({ where: { studentId: other.studentId }, data: { backdrop: "STILL" } }),
+      };
+    });
+    expect(r.seen.map((p) => p.studentId)).not.toContain(other.studentId);
+    expect(r.changed.count).toBe(0);
+    expect((await owner.studentPreference.findUniqueOrThrow({ where: { studentId: other.studentId } })).backdrop).toBe("SAND");
+  });
+
+  it("the app's own login can't touch preferences at all (only student requests do)", async () => {
+    await expect(db.studentPreference.findMany()).rejects.toThrow(/permission denied/);
   });
 });

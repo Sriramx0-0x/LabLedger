@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import { MARK_FIELDS } from "@/lib/marks";
 import { clientIp } from "@/lib/request";
 import { safeLocalPath } from "@/lib/safe-redirect";
-import { formFields, Id, OptionalMark } from "@/lib/validation";
+import { CodeMarkText, formFields, Id, OptionalMark } from "@/lib/validation";
 
 const LOCKED = "This lab's marks are locked. Ask an admin to unlock it.";
 
@@ -56,6 +56,11 @@ const UpdateEntry = z.object({
   testMark: Mark,
   portalMark1: Mark,
   portalMark2: Mark,
+  // optional: a form without the field (older page, API caller) leaves the code mark alone instead of wiping it
+  codeMark: z
+    .union([z.literal(""), CodeMarkText])
+    .transform((v) => (v === "" ? null : v))
+    .optional(),
   reason: Reason,
 });
 
@@ -64,9 +69,19 @@ export type EntryState = { ok?: boolean; error?: string } | undefined;
 /** Teacher override of a student's lab entry, written to the audit log. */
 export async function updateEntry(_prev: EntryState, formData: FormData): Promise<EntryState> {
   const parsed = UpdateEntry.safeParse(
-    formFields(formData, ["sessionId", "studentId", "present", "recordMark", "testMark", "portalMark1", "portalMark2", "reason"]),
+    formFields(formData, [
+      "sessionId",
+      "studentId",
+      "present",
+      "recordMark",
+      "testMark",
+      "portalMark1",
+      "portalMark2",
+      "codeMark",
+      "reason",
+    ]),
   );
-  if (!parsed.success) return { error: "Marks must be whole numbers." };
+  if (!parsed.success) return { error: "Marks must be whole numbers (the code mark may have one decimal, like 3.5)." };
   const { sessionId, studentId, present, reason, ...marks } = parsed.data;
   let ctx: Awaited<ReturnType<typeof teacherLabStudent>>;
   try {
@@ -86,21 +101,27 @@ export async function updateEntry(_prev: EntryState, formData: FormData): Promis
 
   const isPresent = present === "on";
   const ip = await clientIp();
+  const existing = await db.labEntry.findUnique({ where: { sessionId_studentId: { sessionId, studentId } } });
+  const codeChanged = marks.codeMark !== undefined && (existing?.codeMark ?? null) !== marks.codeMark;
+  // The code mark comes from the rubric; changing it by hand must say why (it's what the student will ask about).
+  if (codeChanged && !reason) return { error: "Give a reason for changing the C program mark." };
+  // A hand-set code mark is kept even if the student submits again; clearing it hands it back to the rubric.
+  const codeFlag = codeChanged ? { codeMarkByTeacher: marks.codeMark != null } : {};
   // One transaction: the mark change and its audit entries are saved together or not at all,
   // so a mark can never change without a record of who changed it.
   await db.$transaction(async (tx) => {
     const before = await tx.labEntry.findUnique({ where: { sessionId_studentId: { sessionId, studentId } } });
     const entry = await tx.labEntry.upsert({
       where: { sessionId_studentId: { sessionId, studentId } },
-      create: { sessionId, studentId, present: isPresent, ...marks },
-      update: { present: isPresent, ...marks },
+      create: { sessionId, studentId, present: isPresent, ...marks, ...codeFlag },
+      update: { present: isPresent, ...marks, ...codeFlag },
     });
 
     // who (teacherId) · when (createdAt) · from where (ip) · why (reason)
     const who = { entryId: entry.id, teacherId: teacher.id, reason: reason || null, ip };
     const edits: (typeof who & { field: string; oldValue: number | null; newValue: number | null })[] = MARK_FIELDS.filter(
-      (f) => (before?.[f] ?? null) !== marks[f],
-    ).map((f) => ({ ...who, field: f, oldValue: before?.[f] ?? null, newValue: marks[f] }));
+      (f) => marks[f] !== undefined && (before?.[f] ?? null) !== marks[f], // undefined = field not sent: unchanged
+    ).map((f) => ({ ...who, field: f, oldValue: before?.[f] ?? null, newValue: marks[f] ?? null }));
     if ((before?.present ?? false) !== isPresent)
       edits.push({
         ...who,
@@ -249,6 +270,67 @@ export async function unlockLab(_prev: LockState, formData: FormData): Promise<L
     db.labSession.update({ where: { id: sessionId }, data: { lockedAt: null, lockedById: null } }),
     db.auditEvent.create({
       data: { actorUserId: user.userId, action: "LAB_UNLOCK", targetType: "LabSession", targetId: sessionId, reason, ip },
+    }),
+  ]);
+  revalidatePath("/teacher", "layout");
+  return { ok: true };
+}
+
+/* ───────────── the C program mark: teacher adjustment ───────────── */
+
+const AdjustCode = z
+  .object({
+    sessionId: Id,
+    studentId: Id,
+    /** "" = hand it back to the rubric (best Submit counts again) */
+    mark: z.union([z.literal(""), CodeMarkText]),
+    reason: z.string().trim().min(3, "Say why you're changing it").max(200),
+  })
+  .strict();
+
+/**
+ * After reviewing a student's submits, a teacher sets the code mark by hand (with a
+ * reason, in the audit log), or hands it back to the rubric. A hand-set mark isn't
+ * replaced by later Submits (LabEntry.codeMarkByTeacher).
+ */
+export async function adjustCodeMark(raw: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+  const parsed = AdjustCode.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Use a number like 4 or 3.5." };
+  const { sessionId, studentId, mark, reason } = parsed.data;
+  let ctx: Awaited<ReturnType<typeof teacherLabStudent>>;
+  try {
+    ctx = await teacherLabStudent(sessionId, studentId);
+  } catch (e) {
+    if (e instanceof AuthzError) return { ok: false, error: e.message };
+    throw e;
+  }
+  const { teacher, lab } = ctx;
+  if (lab.lockedAt) return { ok: false, error: LOCKED };
+  const max = lab.subject.maxMark;
+  if (mark !== "" && mark > max) return { ok: false, error: `Marks are out of ${max}.` };
+
+  const entry = await db.labEntry.findUnique({ where: { sessionId_studentId: { sessionId, studentId } } });
+  if (!entry) return { ok: false, error: "This student has no entry for this lab." };
+
+  let value: number | null;
+  if (mark === "") {
+    const best = await db.codeSubmission.aggregate({ where: { entryId: entry.id }, _max: { score: true } });
+    value = best._max.score ?? null;
+  } else value = mark;
+
+  const ip = await clientIp();
+  await db.$transaction([
+    db.labEntry.update({ where: { id: entry.id }, data: { codeMark: value, codeMarkByTeacher: mark !== "" } }),
+    db.markEdit.create({
+      data: {
+        entryId: entry.id,
+        teacherId: teacher.id,
+        field: mark === "" ? "codeMark (back to rubric)" : "codeMark (teacher review)",
+        oldValue: entry.codeMark,
+        newValue: value,
+        reason,
+        ip,
+      },
     }),
   ]);
   revalidatePath("/teacher", "layout");

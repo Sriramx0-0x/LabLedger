@@ -28,6 +28,14 @@ export const RULES = {
   csvImport: { limit: 10, windowMs: 10 * 60_000 },
   /** calendar notes by one student */
   notes: { limit: 30, windowMs: 60_000 },
+  /** appearance saves by one student (clicking through palettes is quick; a script isn't) */
+  appearance: { limit: 40, windowMs: 60_000 },
+  /** "Run" presses by one student: each starts a sandbox container, so a script can't hog the runner */
+  codeRun: { limit: 40, windowMs: 10 * 60_000 },
+  /** "Submit" presses by one student (attempts are capped at 3 anyway; this stops hammering) */
+  codeSubmit: { limit: 10, windowMs: 10 * 60_000 },
+  /** problem saves and imports by one teacher */
+  problemWrite: { limit: 60, windowMs: 10 * 60_000 },
 } satisfies Record<string, Rule>;
 
 type Bucket = { count: number; resetAt: number };

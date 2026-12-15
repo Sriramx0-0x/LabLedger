@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>LabLedger Grid v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a teacher's marks tool, calm and trustworthy, alive but never noisy
+   IDEA graph paper in a lab notebook; squares fill with ink when something real happens
+   PICTURE the full-page pixel grid; check-ins and QR rotations pulse out of the cards that caused them
+   COLOUR LabLedger paper + ink, fountain-pen blue, the red to green marks ramp
+   TYPE Geist + Geist Mono (the project's fonts)
+   LAYOUT top bar that condenses as you scroll + pinned tabs; session row; ledger; attendance. Phone: stacks */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f0e8,#13110d);--sheet:light-dark(#fcfbf8,#1c1914);--deep:light-dark(#ebe5d9,#25211b);
+--ink:light-dark(#1c1914,#ede7da);--ink2:light-dark(#4a443b,#bdb5a6);--ink3:light-dark(#6f675b,#948b7c);
+--rule:light-dark(#e2dacb,#2f2a22);
+--blue:light-dark(#2a4778,#8fa9df);--marker:light-dark(#eec455,#d9b24a);
+--t1:light-dark(#c4472f,#d65a40);--t2:light-dark(#d9762f,#e08a45);--t3:light-dark(#dca83a,#dcae4a);--t4:light-dark(#8aa24a,#9db55a);--t5:light-dark(#4d7a45,#6aa05f);
+--ease:cubic-bezier(.22,1,.36,1);--bar:64px;--tabs:46px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:calc(var(--bar) + var(--tabs) + 12px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+.mono{font-family:"Geist Mono",ui-monospace,monospace}
+canvas.bgc{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+#hot{-webkit-mask-image:radial-gradient(180px circle at var(--mx,-999px) var(--my,-999px),#000,transparent);mask-image:radial-gradient(180px circle at var(--mx,-999px) var(--my,-999px),#000,transparent)}
+#probe{position:absolute;visibility:hidden}
+.g{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+
+/* top bar: --p goes 0 to 1 over the first 120px of scroll */
+#top{position:fixed;top:0;left:0;right:0;z-index:20;padding-top:env(safe-area-inset-top,0px);transition:transform .45s var(--ease)}
+#top::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--bg) 93%,transparent);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2)}
+#top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--rule);opacity:var(--p,0)}
+#top>*{position:relative}
+#top.gone{transform:translateY(calc(-1 * (var(--bar) - 12px) - env(safe-area-inset-top,0px)))}
+.bar{display:flex;align-items:center;gap:14px;height:calc(var(--bar) - 12px * var(--p,0))}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:-.01em;color:var(--ink);text-decoration:none;flex:none}
+.logo svg{width:22px;height:22px;transition:transform .5s var(--ease)}
+.logo:hover svg{transform:rotate(90deg)}
+.logo rect{transition:transform .5s var(--ease)}
+.mini{font-size:14px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:var(--p,0);transform:translateY(calc(8px - 8px * var(--p,0)));padding-left:14px;border-left:1px solid var(--rule)}
+.sp{flex:1}
+.clock{font-size:13px;color:var(--ink3);white-space:nowrap}
+.ib{width:36px;height:36px;display:grid;place-items:center;border-radius:9px;border:1px solid var(--rule);background:var(--sheet);color:var(--ink2);cursor:pointer;flex:none}
+.ib:hover{color:var(--ink);border-color:var(--ink3)}
+.ib svg{width:14px;height:14px}
+.av{width:34px;height:34px;border-radius:50%;background:var(--blue);color:var(--sheet);display:grid;place-items:center;font-size:13px;font-weight:600;flex:none}
+.tabs{display:flex;gap:2px;height:var(--tabs);align-items:stretch;overflow-x:auto;scrollbar-width:none}
+.tabs a{display:flex;align-items:center;padding:0 14px;font-size:14px;color:var(--ink2);text-decoration:none;white-space:nowrap;position:relative}
+.tabs a::after{content:"";position:absolute;left:14px;right:14px;bottom:0;height:2px;background:var(--blue);transform:scaleX(0);transition:transform .35s var(--ease)}
+.tabs a.on{color:var(--ink);font-weight:500}
+.tabs a.on::after{transform:none}
+.tabs a:hover{color:var(--ink)}
+.tabs .n{margin-left:8px;font-size:12px;color:var(--ink3)}
+.prog{position:absolute;left:0;right:0;bottom:0;height:3px;background:repeating-linear-gradient(90deg,var(--blue) 0 6px,transparent 6px 9px);clip-path:inset(0 calc(100% - var(--sp,0) * 100%) 0 0);opacity:.75}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+/* page */
+main{position:relative;z-index:1;padding-top:calc(var(--bar) + var(--tabs) + env(safe-area-inset-top,0px));padding-bottom:140px}
+.hero{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:18px 28px;padding:36px 0 26px}
+.hero>div:first-child{opacity:calc(1 - var(--p,0) * .7)}
+.hero h1{font-size:clamp(32px,4.6vw,50px);line-height:1.04;letter-spacing:-.03em;margin:0 0 8px;font-weight:700;text-wrap:balance}
+.hero p{margin:0;color:var(--ink2);font-size:17px}
+.chip{display:flex;align-items:center;gap:12px;background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:12px 16px;font-size:15px}
+.chip b{font-weight:600}
+.live{width:9px;height:9px;background:var(--t5);flex:none;animation:blink 2s steps(2) infinite}
+@keyframes blink{50%{opacity:.35}}
+section{padding-block:16px}
+.head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;margin-bottom:14px}
+h2{font-size:22px;letter-spacing:-.015em;margin:0;font-weight:600}
+.sub{color:var(--ink3);margin:0;font-size:14px}
+.card{background:var(--sheet);border:1px solid var(--rule);border-radius:14px;box-shadow:0 1px 0 rgb(31 26 20/.04),0 14px 30px -22px rgb(73 52 22/.35);padding:20px}
+.row1{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.row1{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}}
+.card h3{margin:0 0 2px;font-size:17px;font-weight:600}
+.qrwrap{display:flex;gap:22px;flex-wrap:wrap;align-items:center;margin-top:14px}
+#qr{width:184px;height:184px;flex:none;background:#fff;border-radius:10px;padding:9px;border:1px solid var(--rule)}
+#qr rect{fill:#fff;transition:fill .2s}
+#qr rect.k{fill:#1c1914}
+.qrmeta{flex:1;min-width:180px}
+.big{font-size:44px;font-weight:600;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+.segs{display:grid;grid-template-columns:repeat(20,1fr);gap:3px;margin:14px 0 8px}
+.segs i{aspect-ratio:1;background:var(--deep);transition:background .3s}
+.segs i.f{background:var(--blue)}
+.muted{color:var(--ink3);font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin-bottom:12px}
+.stat{background:var(--deep);border-radius:10px;padding:12px 14px}
+.stat b{display:block;font-size:28px;letter-spacing:-.02em;font-weight:600;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--ink2)}
+.feed{list-style:none;margin:0;padding:0}
+.feed li{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--rule);font-size:14px}
+.feed li:first-child{border-top:0;animation:in .6s var(--ease) both}
+.feed .dot{width:8px;height:8px;background:var(--t5);flex:none}
+.feed .t{margin-left:auto;color:var(--ink3);font-size:13px;white-space:nowrap}
+@keyframes in{from{opacity:0;transform:translateY(-8px)}}
+.scroll{overflow-x:auto}
+table{border-collapse:separate;border-spacing:3px;width:100%;font-size:14px}
+th{font-weight:500;color:var(--ink3);font-size:13px;text-align:center;padding:4px;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td{padding:0}
+td.n{padding:6px 10px 6px 4px;white-space:nowrap}
+td.n small{display:block;color:var(--ink3);font-size:12px}
+tbody tr:hover td.n{color:var(--blue)}
+tbody tr:hover .hc{filter:saturate(1.25)}
+.hc{display:grid;place-items:center;height:36px;min-width:42px;font-variant-numeric:tabular-nums;font-weight:500;color:#1c1914}
+.hc.x{background:var(--deep);color:var(--ink3)}
+.hc.avg{background:var(--deep);color:var(--ink)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;font-size:13px;color:var(--ink2)}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px}
+.mosaic{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:12px 10px}
+.st{display:grid;grid-template-columns:repeat(4,1fr);gap:2px}
+.st i{aspect-ratio:1;background:var(--deep)}
+.st i.p{background:var(--t5)}.st i.l{background:var(--t3)}.st i.a{background:var(--t1)}
+.stl{font-size:12px;color:var(--ink3);margin-top:4px;text-align:center}
+.foot{color:var(--ink3);font-size:13px;padding-top:6px}
+
+/* mockup controls */
+.dock{position:fixed;z-index:30;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--sheet);border:1px solid var(--rule);border-radius:14px;box-shadow:0 18px 40px -16px rgb(40 30 15/.45);width:min(330px,calc(100vw - 32px))}
+.dock summary{cursor:pointer;padding:12px 14px;font-size:14px;font-weight:600;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.dock summary::after{content:"+";color:var(--ink3);font-weight:400}
+.dock[open] summary::after{content:"\2013"}
+.dock .in{display:grid;gap:8px;padding:0 14px 14px}
+.dock label{font-size:12px;color:var(--ink3);margin-top:4px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button,.act{font:inherit;font-size:13px;padding:6px 10px;border-radius:8px;border:1px solid var(--rule);background:transparent;color:var(--ink2);cursor:pointer;min-height:34px}
+.seg button:hover,.act:hover{border-color:var(--ink3);color:var(--ink)}
+.seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.dock input[type=range]{width:100%;accent-color:var(--blue)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px}
+@media(max-width:640px){.clock,.mini{display:none}.hc{height:32px;min-width:34px;font-size:13px}.hero{padding-top:26px}}
+@media(prefers-reduced-motion:reduce){*,::before,::after{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<span id="probe"></span>
+<canvas class="bgc" id="lines" aria-hidden="true"></canvas>
+<canvas class="bgc" id="hot" aria-hidden="true"></canvas>
+<canvas class="bgc" id="px" aria-hidden="true"></canvas>
+
+<header id="top" data-calm>
+  <div class="g"><div class="wrap">
+    <div class="bar">
+      <a class="logo" href="#today" aria-label="LabLedger home"><svg viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="var(--blue)"/><rect x="12" y="1" width="9" height="9" fill="var(--marker)"/><rect x="1" y="12" width="9" height="9" fill="var(--t5)"/><rect x="12" y="12" width="9" height="9" fill="var(--t1)"/></svg>LabLedger</a>
+      <span class="mini">Data Structures Lab, batch B2</span>
+      <span class="sp"></span>
+      <span class="clock mono" id="clock"></span>
+      <button class="ib" id="pause" type="button" aria-pressed="false" aria-label="Pause background animation" title="Pause background animation"></button>
+      <span class="av" aria-label="Signed in as A. Rao">AR</span>
+    </div>
+    <nav class="tabs" aria-label="Sections"><a href="#today" class="on" id="tabToday">Today<span class="n mono" id="tabN">41/60</span></a><a href="#ledger">Ledger</a><a href="#attendance">Attendance</a></nav>
+  </div></div>
+  <div class="prog" aria-hidden="true"></div>
+</header>
+
+<main class="g"><div class="wrap">
+  <div class="hero">
+    <div data-calm><h1>Data Structures Lab</h1><p>CS301, batch B2, 60 students. Lab 7 of 12.</p></div>
+    <div class="chip" data-calm><span class="live"></span><span><b>Check-in open</b> until 12:30</span></div>
+  </div>
+
+  <section id="today">
+    <div class="row1">
+      <div class="card" id="qrCard" data-calm>
+        <h3>Lab 7 check-in</h3>
+        <p class="muted" style="margin:0">Students scan this code. It changes every 60 seconds.</p>
+        <div class="qrwrap">
+          <svg id="qr" viewBox="0 0 25 25" shape-rendering="crispEdges" role="img" aria-label="Check-in QR code"></svg>
+          <div class="qrmeta">
+            <div class="big mono" id="secs">60</div>
+            <div class="muted">seconds until a new code</div>
+            <div class="segs" id="segs"></div>
+            <div class="muted">The previous code still works for one more minute.</div>
+          </div>
+        </div>
+      </div>
+      <div class="card" id="liveCard" data-calm>
+        <div class="stats">
+          <div class="stat"><b id="present">41</b><span>checked in of 60</span></div>
+          <div class="stat"><b>11.4</b><span>batch average out of 15</span></div>
+          <div class="stat"><b>6</b><span>sheets to verify</span></div>
+        </div>
+        <ul class="feed" id="feed" aria-live="polite"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="ledger">
+    <div class="head" data-calm><h2>Ledger</h2><p class="sub">Marks out of 15 per lab, red for low through green for high.</p></div>
+    <div class="card" data-calm><div class="scroll"><table id="tbl"></table></div>
+      <div class="legend"><span><i style="background:var(--t1)"></i>0 to 5</span><span><i style="background:var(--t2)"></i>6 to 8</span><span><i style="background:var(--t3)"></i>9 to 11</span><span><i style="background:var(--t4)"></i>12 to 13</span><span><i style="background:var(--t5)"></i>14 to 15</span></div>
+    </div>
+  </section>
+
+  <section id="attendance">
+    <div class="head" data-calm><h2>Attendance, labs 1 to 8</h2><p class="sub">One block per student, one square per lab.</p></div>
+    <div class="card" data-calm><div class="mosaic" id="mosaic"></div>
+      <div class="legend"><span><i style="background:var(--t5)"></i>Present</span><span><i style="background:var(--t3)"></i>Late</span><span><i style="background:var(--t1)"></i>Absent</span></div>
+    </div>
+    <p class="foot" data-calm>Mockup with sample students and marks. Click any empty bit of paper to drop a ripple.</p>
+  </section>
+</div></main>
+
+<details class="dock" id="dock" open data-calm>
+  <summary>Mockup controls</summary>
+  <div class="in">
+    <label>Background</label>
+    <div class="seg" id="modes"><button data-v="live" class="on">Live events</button><button data-v="calm">Calm</button><button data-v="cursor">Cursor trail</button><button data-v="off">Off</button></div>
+    <label>Square size</label>
+    <div class="seg" id="sizes"><button data-v="8">8px</button><button data-v="10" class="on">10px</button><button data-v="12">12px</button><button data-v="16">16px</button></div>
+    <label for="str">Strength</label>
+    <input type="range" id="str" min="25" max="100" value="80">
+    <label>Top bar on scroll</label>
+    <div class="seg" id="bars"><button data-v="shrink" class="on">Condense</button><button data-v="hide">Condense, hide going down</button></div>
+    <label>Theme</label>
+    <div class="seg" id="themes"><button data-v="" class="on">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div>
+    <div class="acts"><button class="act" id="simIn" type="button">Simulate check-in</button><button class="act" id="simQr" type="button">Rotate QR now</button></div>
+  </div>
+</details>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const root=document.documentElement,top=$('#top'),hero=$('.hero');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- sample content ---------- */
+const names=["Aarav Shetty","Diya Rao","Kabir Nair","Ananya Iyer","Rohan Kulkarni","Meera Pillai","Ishaan Hegde","Sana Qureshi","Vikram Bhat","Nisha Menon","Arjun Gowda","Tara Joshi"];
+const tier=m=>m<=5?1:m<=8?2:m<=11?3:m<=13?4:5;
+const labs=8;
+let h='<thead><tr><th>Student</th>'+Array.from({length:labs},(_,i)=>`<th>Lab ${i+1}</th>`).join('')+'<th>Avg</th></tr></thead><tbody>';
+names.forEach((n,r)=>{const base=6+rnd()*8;let sum=0,c=0;
+  h+=`<tr><td class="n">${n}<small class="mono">1LL22CS0${r+11}</small></td>`;
+  for(let l=0;l<labs;l++){if(l===7&&r%3){h+='<td><div class="hc x">–</div></td>';continue}
+    const m=Math.max(2,Math.min(15,Math.round(base+(rnd()-.4)*6)));sum+=m;c++;
+    h+=`<td><div class="hc mono" style="background:color-mix(in srgb,var(--t${tier(m)}) 72%,var(--sheet))">${m}</div></td>`}
+  h+=`<td><div class="hc avg mono">${(sum/c).toFixed(1)}</div></td></tr>`});
+$('#tbl').innerHTML=h+'</tbody>';
+let mo='';for(let s=0;s<60;s++){let q='';for(let l=0;l<8;l++){const v=rnd();q+=`<i class="${v<.08?'a':v<.18?'l':'p'}"></i>`}mo+=`<div><div class="st">${q}</div><div class="stl mono">0${s+11}</div></div>`}
+$('#mosaic').innerHTML=mo;
+
+/* ---------- QR made of 625 squares that dissolve into the next code ---------- */
+const qrEl=$('#qr'),cells=[];
+const finder=(x,y)=>{for(const[fx,fy]of[[0,0],[18,0],[0,18]]){const dx=x-fx,dy=y-fy;if(dx>=-1&&dx<=7&&dy>=-1&&dy<=7){if(dx<0||dy<0||dx>6||dy>6)return 0;const e=Math.max(Math.abs(dx-3),Math.abs(dy-3));return e===3||e<=1?1:0}}return -1};
+{let s='';for(let y=0;y<25;y++)for(let x=0;x<25;x++)s+=`<rect x="${x}" y="${y}" width="1" height="1" style="transition-delay:${(Math.random()*.45).toFixed(2)}s"/>`;qrEl.innerHTML=s}
+qrEl.querySelectorAll('rect').forEach((r,i)=>cells.push([r,finder(i%25,i/25|0)]));
+const drawQr=()=>cells.forEach(([r,f])=>r.classList.toggle('k',f===-1?Math.random()<.47:f===1));
+drawQr();
+$('#segs').innerHTML='<i></i>'.repeat(20);
+const segs=$$('#segs i');
+
+/* ---------- the grid engine ----------
+   Only lit squares are tracked (an "active list"), so a quiet page costs almost nothing.
+   Each square has an envelope: quick grow-in, slow shrink-out. */
+const lc=$('#lines').getContext('2d'),hc=$('#hot').getContext('2d'),cv=$('#px'),ctx=cv.getContext('2d');
+const S={mode:'live',C:10,str:.8,bar:'shrink',paused:reduced};
+try{if(localStorage.getItem('ll-grid-paused')==='1')S.paused=true}catch(e){}
+let W=0,H=0,cols=0,rows=0,N=0,n=0,born,dur,peak,col,act,list,block,pal=[],lineC='',hotC='',dark=false,raf=0,last=0,acc=0,hue=0,lx=-1,ly=-1;
+const rgb=v=>{const p=$('#probe');p.style.color=`var(${v})`;return getComputedStyle(p).color.match(/[\d.]+/g).slice(0,3).map(Number)};
+const mix=(a,b,t)=>`rgb(${a.map((x,i)=>Math.round(x*t+b[i]*(1-t))).join(',')})`;
+function palette(){const ink=rgb('--ink'),bg=rgb('--bg'),bl=rgb('--blue');dark=bg[0]<100;
+  pal=['--blue','--t5','--marker','--t1','--t2','--t3','--t4','--t5'].map(k=>`rgb(${rgb(k).join(',')})`);
+  lineC=mix(ink,bg,dark?.07:.075);hotC=mix(bl,bg,dark?.4:.32)}
+function drawLines(){for(const[c,f]of[[lc,lineC],[hc,hotC]]){c.clearRect(0,0,W,H);c.fillStyle=f;
+  for(let x=0;x<=cols;x++)c.fillRect(x*S.C,0,1,H);for(let y=0;y<=rows;y++)c.fillRect(0,y*S.C,W,1)}}
+function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  for(const c of[lc,hc,ctx]){c.canvas.width=Math.round(W*d);c.canvas.height=Math.round(H*d);c.setTransform(d,0,0,d,0,0)}
+  cols=Math.ceil(W/S.C);rows=Math.ceil(H/S.C);N=cols*rows;n=0;
+  born=new Float32Array(N);dur=new Float32Array(N);peak=new Float32Array(N);col=new Uint8Array(N);act=new Uint8Array(N);list=new Int32Array(N);block=new Uint8Array(N);
+  drawLines();calm();kick()}
+/* calm zones: no squares behind text or cards */
+function calm(){if(!block)return;block.fill(0);const C=S.C;
+  for(const el of $$('[data-calm]')){const r=el.getBoundingClientRect();if(r.bottom<0||r.top>H||r.width===0)continue;
+    const x0=Math.max(0,Math.floor(r.left/C)),x1=Math.min(cols-1,Math.floor(r.right/C)),y0=Math.max(0,Math.floor(r.top/C)),y1=Math.min(rows-1,Math.floor(r.bottom/C));
+    for(let y=y0;y<=y1;y++)block.fill(1,y*cols+x0,y*cols+x1+1)}}
+const env=u=>u<.16?1-(1-u/.16)**3:(1-(u-.16)/.84)**2;
+function light(x,y,pk,c,delay,d,t){if(x<0||y<0||x>=cols||y>=rows)return;const i=y*cols+x;if(block[i])return;
+  if(act[i]){const u=(t-born[i])/dur[i];if(u>=0&&u<1&&peak[i]*env(u)>pk*.7)return}else{act[i]=1;list[n++]=i}
+  born[i]=t+delay;dur[i]=d;peak[i]=pk;col[i]=c}
+/* a glow that spreads outward from a rectangle's edges (a point is a 0-size rect) */
+function halo(r,M,c,pk,d,speed){const C=S.C,t=performance.now();
+  const x0=Math.floor(r.left/C),x1=Math.floor(r.right/C),y0=Math.floor(r.top/C),y1=Math.floor(r.bottom/C);
+  for(let y=Math.max(0,y0-M);y<=Math.min(rows-1,y1+M);y++)for(let x=Math.max(0,x0-M);x<=Math.min(cols-1,x1+M);x++){
+    const dx=x<x0?x0-x:x>x1?x-x1:0,dy=y<y0?y0-y:y>y1?y-y1:0,e=Math.hypot(dx,dy);if(e>M)continue;
+    const f=e/M;if(rnd()>.9-f*.75)continue;light(x,y,pk*(1-f)**1.3,c,e*speed+rnd()*90,d,t)}
+  kick()}
+const vis=el=>{const r=el.getBoundingClientRect();return r.bottom>top.getBoundingClientRect().bottom+20&&r.top<H-40?r:null};
+function pulse(el,c,M){if(!running())return;const v=vis(el);halo(v||$("#tabToday").getBoundingClientRect(),v?M:Math.max(M,16),c,.75,900,38)}
+function spawn(dt){acc+=dt;const every=S.mode==='calm'?70:S.mode==='live'?120:220;
+  while(acc>every){acc-=every;const x=rnd()*cols|0,y=rnd()*rows|0,t=performance.now(),q=rnd();
+    const c=q<.8?0:q<.9?2:1,pk=.22+rnd()*.22,d=2400+rnd()*1800,shape=[[0,0]].concat(rnd()<.5?[[1,0]]:[],rnd()<.35?[[0,1],[1,1]]:[],rnd()<.15?[[-1,0],[0,-1]]:[]);
+    for(const[a,b]of shape)light(x+a,y+b,pk,c,rnd()*240,d,t)}}
+function render(t){ctx.clearRect(0,0,W,H);const C=S.C,A=S.str*(dark?.85:.62);let fs=-1;
+  for(let k=n-1;k>=0;k--){const i=list[k],u=(t-born[i])/dur[i];
+    if(u>=1||block[i]){act[i]=0;list[k]=list[--n];continue}if(u<0)continue;
+    const e=env(u),v=peak[i]*e;if(v<.01)continue;
+    if(col[i]!==fs){fs=col[i];ctx.fillStyle=pal[fs]}
+    const s=(C-1)*(.3+.7*e),o=(C-1-s)/2;ctx.globalAlpha=Math.min(1,v*A);ctx.fillRect((i%cols)*C+1+o,((i/cols)|0)*C+1+o,s,s)}
+  ctx.globalAlpha=1}
+const running=()=>!S.paused&&S.mode!=='off'&&!document.hidden;
+function loop(t){raf=0;const dt=Math.min(64,t-(last||t));last=t;if(running())spawn(dt);render(t);if(running()||n)raf=requestAnimationFrame(loop);else last=0}
+function kick(){if(!raf)raf=requestAnimationFrame(loop)}
+document.addEventListener('visibilitychange',kick);
+
+/* pointer: spotlight on the lines, optional trail, click to ripple */
+const hot=$('#hot');
+addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;hot.style.setProperty('--mx',e.clientX+'px');hot.style.setProperty('--my',e.clientY+'px');
+  if(S.mode==='cursor'&&running()){const C=S.C,x=e.clientX/C|0,y=e.clientY/C|0,t=performance.now();
+    if(lx<0){lx=x;ly=y}const st=Math.max(Math.abs(x-lx),Math.abs(y-ly),1);hue=(hue+.015)%5;
+    for(let s=1;s<=st;s++){const px=Math.round(lx+(x-lx)*s/st),py=Math.round(ly+(y-ly)*s/st);light(px,py,.85,3+(hue|0),0,700,t);if(rnd()<.5)light(px+(rnd()*3|0)-1,py+(rnd()*3|0)-1,.45,3+(hue|0),60,600,t)}
+    lx=x;ly=y;kick()}},{passive:true});
+document.addEventListener('pointerleave',()=>{hot.style.setProperty('--mx','-999px');lx=-1});
+addEventListener('pointerdown',e=>{if(e.target.closest('[data-calm],a,button,input,summary'))return;halo({left:e.clientX,right:e.clientX,top:e.clientY,bottom:e.clientY},14,0,.8,800,30)});
+
+/* pause control (WCAG 2.2.2: motion longer than 5 s needs a way to stop it) */
+const pb=$('#pause');
+function setPause(v){S.paused=v;pb.setAttribute('aria-pressed',v);const l=v?'Play background animation':'Pause background animation';pb.setAttribute('aria-label',l);pb.title=l;
+  pb.innerHTML=v?'<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 2l9 5-9 5z" fill="currentColor"/></svg>':'<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="2" width="4" height="10" fill="currentColor"/><rect x="8" y="2" width="4" height="10" fill="currentColor"/></svg>';
+  try{localStorage.setItem('ll-grid-paused',v?'1':'0')}catch(e){}kick()}
+pb.addEventListener('click',()=>setPause(!S.paused));
+
+/* ---------- live session: clock, QR countdown, check-ins ---------- */
+const feedNames=["Diya Rao","Kabir Nair","Meera Pillai","Arjun Gowda","Sana Qureshi","Tara Joshi","Rohan Kulkarni","Ishaan Hegde"];let fi=0,present=41,left=60;
+function addFeed(burst){const li=document.createElement('li'),d=new Date();li.innerHTML='<span class="dot"></span><span></span><span class="t mono"></span>';
+  li.children[1].textContent=feedNames[fi++%feedNames.length]+' checked in';li.children[2].textContent=d.toTimeString().slice(0,5);
+  const f=$('#feed');f.prepend(li);while(f.children.length>5)f.lastChild.remove();
+  if(present<60)present++;$('#present').textContent=present;$('#tabN').textContent=present+'/60';
+  if(burst)pulse($('#liveCard'),1,10)}
+function rotate(){left=60;drawQr();pulse($('#qrCard'),0,26)}
+for(let i=0;i<4;i++)addFeed(false);present=41;$('#present').textContent=present;$('#tabN').textContent='41/60';
+function tick(){left--;if(left<=0)rotate();$('#secs').textContent=left;const k=Math.round(left/3);segs.forEach((s,i)=>s.classList.toggle('f',i<k));
+  if(left%9===0)addFeed(true);
+  const d=new Date();$('#clock').textContent=d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})+'  '+d.toTimeString().slice(0,5)}
+tick();setInterval(tick,1000);
+$('#simIn').addEventListener('click',()=>addFeed(true));
+$('#simQr').addEventListener('click',rotate);
+
+/* ---------- top bar: condenses smoothly, optional hide, pixel progress, scroll-spy ---------- */
+let lastY=scrollY,ticking=false;
+function onScroll(){ticking=false;const y=scrollY,p=Math.min(1,Math.max(0,y/120)),max=root.scrollHeight-innerHeight;
+  top.style.setProperty('--p',p.toFixed(3));hero.style.setProperty('--p',p.toFixed(3));top.style.setProperty('--sp',max>0?(y/max).toFixed(4):0);
+  if(S.bar==='hide'){if(y>lastY+6&&y>300)top.classList.add('gone');else if(y<lastY-6||y<300)top.classList.remove('gone')}
+  lastY=y;calm()}
+addEventListener('scroll',()=>{if(!ticking){ticking=true;requestAnimationFrame(onScroll)}},{passive:true});
+const tabs=$$('.tabs a'),spy=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting)tabs.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id))},{rootMargin:'-45% 0px -50% 0px'});
+$$('section').forEach(s=>spy.observe(s));
+
+/* ---------- controls ---------- */
+const pick=(g,fn)=>$(g).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$(g).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));fn(b.dataset.v)});
+pick('#modes',v=>{S.mode=v;lx=-1;if(v==='off'){n=0;act.fill(0);ctx.clearRect(0,0,W,H)}kick()});
+pick('#sizes',v=>{S.C=+v;size()});
+pick('#bars',v=>{S.bar=v;top.classList.remove('gone')});
+pick('#themes',v=>{if(v)root.dataset.theme=v;else delete root.dataset.theme});
+$('#str').addEventListener('input',e=>{S.str=e.target.value/100;kick()});
+if(innerWidth<700)$('#dock').open=false;
+$('#dock').addEventListener('toggle',()=>requestAnimationFrame(calm));
+
+const themeObs=new MutationObserver(()=>{palette();drawLines()});themeObs.observe(root,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{palette();drawLines()});
+let rt=0;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(size,120)});
+const ro=new ResizeObserver(()=>calm());ro.observe(document.body);
+
+/* boot: a diagonal wash draws the paper in, then the QR card announces itself */
+palette();size();setPause(S.paused);onScroll();
+document.fonts?.ready.then(calm);
+if(running()){const t=performance.now();for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)if(rnd()<.14)light(x,y,.35+rnd()*.2,rnd()<.85?0:2,(x+y)*7+rnd()*120,900,t);
+  setTimeout(()=>pulse($('#qrCard'),0,22),900);kick()}
+}
+</script>
+</body>
+</html>

@@ -106,7 +106,7 @@ export function LedgerActions({
         </Dialog>
       )}
       <a href={exportHref} className={buttonVariants({ variant: "outline", size: "lg" })} download>
-        <DownloadSimple weight="bold" /> Export CSV
+        <DownloadSimple weight="bold" /> Export Excel
       </a>
       <Button variant="outline" size="lg" onClick={() => fileRef.current?.click()}>
         <UploadSimple weight="bold" /> Import CSV

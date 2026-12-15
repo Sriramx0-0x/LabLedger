@@ -28,15 +28,10 @@ export default async function ClassPage({ params }: { params: Promise<{ code: st
         ...(subjects.length > 1 ? [{ label: "Subjects", href: "/teacher" }] : []),
         { label: subject.name, href: `/teacher/${code}` },
         { label: YEAR_LABEL(year), href: `/teacher/${code}/${y}` },
-        { label: `${label} · B${batch.number}` },
+        { label: `${label}, batch ${batch.number}` },
       ]}
-      eyebrow={`${subject.code} · ${YEAR_LABEL(year)}`}
-      title={
-        <>
-          {label} <span className="text-pen">batch {batch.number}</span>
-        </>
-      }
-      lead={`${rows.length} students · ${labs.length} of ${subject.labCount} labs held`}
+      title={`${label}, batch ${batch.number}`}
+      lead={`${rows.length} students. ${labs.length} of ${subject.labCount} labs held so far.`}
       actions={
         <LedgerActions
           subjectId={subject.id}
@@ -55,6 +50,7 @@ export default async function ClassPage({ params }: { params: Promise<{ code: st
         rows={rows}
         labs={labs.map((l) => ({ id: l.id, labNumber: l.labNumber, live: l.status === "OPEN", locked: l.locked }))}
         maxMark={subject.maxMark}
+        subject={subject.name}
         canUnlock={session.role === "ADMIN"}
       />
     </PageFrame>

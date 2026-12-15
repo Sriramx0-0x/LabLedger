@@ -74,3 +74,4 @@ Security items are in [docs/security.md](security.md#before-going-live-in-additi
 - [ ] Hand ADMIN role to teachers (the role exists; `requireRole` already lets ADMIN through)
 - [ ] Store sheet photos in object storage instead of `./uploads`
 - [ ] Browser notifications (lab opened, low attendance)
+- [ ] C program runner on the server: rootless podman + `pnpm runner:build`, set `RUNNER_CONCURRENCY` to the spare cores (see [docs/code-runner.md](code-runner.md)); remove the demo "Sum of digits" problem from the seed

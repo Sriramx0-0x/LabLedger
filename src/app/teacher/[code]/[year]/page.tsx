@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { Reveal } from "@/components/motion/reveal";
 import { PageFrame } from "@/components/shell/page-frame";
 import { BatchPicker } from "@/components/teacher/batch-picker";
 import { STREAM_LABEL, STREAM_SLUG, YEAR_LABEL } from "@/lib/college";
@@ -63,15 +62,14 @@ export default async function ChooseSection({ params }: { params: Promise<{ code
         { label: subject.name, href: `/teacher/${code}` },
         { label: YEAR_LABEL(year) },
       ]}
-      eyebrow={`${subject.code} · ${YEAR_LABEL(year)}`}
-      title="Pick a section and batch"
-      lead="Each section has two batches. The colour strip is the batch average so far: red is weak, green is strong."
+      title="Choose a batch"
+      lead="Each section has two batches. The coloured strip is the batch average so far, from red (low) to green (high)."
     >
-      <Reveal className="space-y-12" selector=":scope > section">
+      <div className="space-y-12">
         {streams.map((st) => (
           <section key={st.stream} aria-labelledby={`h-${st.stream}`}>
             <div className="mb-5 flex items-baseline gap-3">
-              <h2 id={`h-${st.stream}`} className="font-display text-3xl font-semibold">
+              <h2 id={`h-${st.stream}`} className="text-2xl font-bold">
                 {st.label}
               </h2>
               <span className="h-px flex-1 bg-rule" />
@@ -80,7 +78,7 @@ export default async function ChooseSection({ params }: { params: Promise<{ code
             <BatchPicker stream={st.label} sections={st.sections} maxMark={subject.maxMark} />
           </section>
         ))}
-      </Reveal>
+      </div>
     </PageFrame>
   );
 }

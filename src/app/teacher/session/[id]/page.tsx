@@ -25,7 +25,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       id={s.id}
       labNumber={s.labNumber}
       subject={s.subject.name}
-      group={`${STREAM_LABEL[sec.stream]} ${sec.name} · Batch ${s.batch.number}`}
+      group={`${STREAM_LABEL[sec.stream]} ${sec.name}, batch ${s.batch.number}`}
       back={back}
       initiallyOpen={s.status === "OPEN"}
     />

@@ -22,13 +22,20 @@ export function ProgressChart({
   maxMark,
   yourAverage,
   subject,
+  who,
+  embedded = false,
 }: {
   mine: { labNumber: number; score: number | null; present: boolean }[];
   classAvg: { labNumber: number; avg: number | null; live: boolean }[];
   maxMark: number;
   yourAverage: number | null;
   subject: string;
+  /** Teacher view: the student's name instead of "you" (the default is the student's own page). */
+  who?: string;
+  /** Inside another panel: no card frame of its own. */
+  embedded?: boolean;
 }) {
+  const first = who?.split(/\s+/)[0];
   const [compact, setCompact] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 640px)");
@@ -60,21 +67,21 @@ export function ProgressChart({
   ];
 
   return (
-    <div className="rounded-[28px] border border-ink/15 bg-paper-light p-5 shadow-card transition-[box-shadow,transform] duration-500 ease-[var(--ease-spring)] sm:p-8 [[data-lit]_&]:shadow-[10px_12px_0_var(--ink)]">
+    <div className={cn(!embedded && "rounded-lg border border-rule bg-paper-light p-5 sm:p-8")}>
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="eyebrow leading-none text-pen">{subject}</p>
-          <h2 className="mt-1 font-display text-[clamp(1.8rem,1.2rem+2vw,2.6rem)] font-semibold leading-tight">
-            You <span className="text-ink-3">vs</span> <span className="text-pen">class average</span>
-          </h2>
+          <h2 className="text-[clamp(1.5rem,1.2rem+1.2vw,2rem)] leading-tight font-bold">{subject}, lab by lab</h2>
+          <p className="mt-1 text-[0.9375rem] text-ink-2">
+            {first ? `${first}'s` : "Your"} mark in each lab, with the class average as a dashed line.
+          </p>
         </div>
         <dl className="flex flex-wrap gap-3">
-          <Chip label="your average" value={fmt(yourAverage)} color={TIER_COLOR[tierFor(yourAverage, maxMark)]} />
-          <Chip label="class average" value={fmt(classAverage)} color="var(--ink-3)" dashed />
+          <Chip label={who ? "Their average" : "Your average"} value={fmt(yourAverage)} color={TIER_COLOR[tierFor(yourAverage, maxMark)]} />
+          <Chip label="Class average" value={fmt(classAverage)} color="var(--ink-3)" dashed />
           {diff != null && (
             <div
               className={cn(
-                "flex items-center gap-2 rounded-2xl border border-ink/15 px-3.5 py-2",
+                "flex items-center gap-2 rounded-lg border border-rule px-3.5 py-2",
                 diff > 0.15
                   ? "bg-[color-mix(in_oklab,var(--moss)_18%,var(--paper-light))]"
                   : diff < -0.15
@@ -90,9 +97,7 @@ export function ProgressChart({
                 <Minus weight="bold" />
               )}
               <span className="text-sm font-semibold">
-                {Math.abs(diff) <= 0.15
-                  ? "right on the class average"
-                  : `${Math.abs(diff).toFixed(1)} ${diff > 0 ? "above" : "below"} the class`}
+                {Math.abs(diff) <= 0.15 ? "Level with the class" : `${Math.abs(diff).toFixed(1)} ${diff > 0 ? "above" : "below"} the class`}
               </span>
             </div>
           )}
@@ -100,7 +105,9 @@ export function ProgressChart({
       </div>
 
       {data.length === 0 ? (
-        <p className="py-20 text-center eyebrow text-ink-3">Your graph starts after your first lab.</p>
+        <p className="py-20 text-center text-ink-2">
+          {who ? "The graph starts after their first lab." : "Your graph starts after your first lab."}
+        </p>
       ) : (
         <motion.div
           className="mt-6 h-[clamp(300px,46vh,460px)] w-full"
@@ -108,8 +115,8 @@ export function ProgressChart({
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.2 }}
           role="img"
-          aria-label={`Line chart of your score in each lab compared with the class average. ${data
-            .map((d) => `${d.lab}: you ${d.present ? fmt(d.you) : "absent"}, class ${fmt(d.cls)}`)
+          aria-label={`Line chart of ${who ? `${who}'s` : "your"} score in each lab compared with the class average. ${data
+            .map((d) => `${d.lab}: ${first ?? "you"} ${d.present ? fmt(d.you) : "absent"}, class ${fmt(d.cls)}`)
             .join("; ")}.`}
         >
           <ResponsiveContainer>
@@ -149,7 +156,7 @@ export function ProgressChart({
                 tickLine={false}
               />
               <Tooltip
-                content={<Tip maxMark={maxMark} />}
+                content={<Tip maxMark={maxMark} who={first} />}
                 cursor={{ stroke: "var(--ink-3)", strokeWidth: 1, strokeDasharray: "3 4" }}
                 wrapperStyle={{ outline: "none" }}
               />
@@ -168,7 +175,7 @@ export function ProgressChart({
               <Area
                 type="monotone"
                 dataKey="you"
-                name="You"
+                name={first ?? "You"}
                 stroke="var(--pen-blue)"
                 strokeWidth={2.5}
                 fill="url(#youFill)"
@@ -186,10 +193,11 @@ export function ProgressChart({
 
       <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-ink-2">
         <span className="flex items-center gap-2">
-          <span className="h-[3px] w-6 rounded bg-pen" /> you
+          <span className="h-[3px] w-6 rounded bg-pen" /> {first ?? "you"}
         </span>
         <span className="flex items-center gap-2">
-          <span className="w-6 border-t-[2.5px] border-dashed border-ink-3" /> class average (everyone in your batch, averaged)
+          <span className="w-6 border-t-[2.5px] border-dashed border-ink-3" /> class average (everyone in {who ? "the" : "your"} batch,
+          averaged)
         </span>
         <span className="flex items-center gap-2">
           <span className="h-2.5 w-16 rounded-full opacity-60" style={{ background: "var(--grad-performance)" }} /> score bands
@@ -201,15 +209,15 @@ export function ProgressChart({
 
 function Chip({ label, value, color, dashed }: { label: string; value: string; color: string; dashed?: boolean }) {
   return (
-    <div className="rounded-2xl border border-ink/15 bg-paper px-3.5 py-1.5">
-      <dt className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-3">
+    <div className="rounded-lg border border-rule bg-paper px-3.5 py-1.5">
+      <dt className="flex items-center gap-1.5 text-sm text-ink-2">
         <span
           className={cn("w-3", dashed ? "border-t border-dashed" : "h-[3px] rounded")}
           style={dashed ? { borderColor: color } : { background: color }}
         />
         {label}
       </dt>
-      <dd className="font-display text-2xl font-semibold leading-tight">{value}</dd>
+      <dd className="text-2xl leading-tight font-bold tabular-nums">{value}</dd>
     </div>
   );
 }
@@ -219,7 +227,7 @@ function ScoreDot({ cx, cy, value, maxMark }: { cx?: number; cy?: number; value:
   return <circle cx={cx} cy={cy} r={5} fill={TIER_COLOR[tierFor(value, maxMark)]} stroke="var(--paper-light)" strokeWidth={2} />;
 }
 
-function Tip({ active, payload, maxMark }: { active?: boolean; payload?: { payload: Point }[]; maxMark: number }) {
+function Tip({ active, payload, maxMark, who }: { active?: boolean; payload?: { payload: Point }[]; maxMark: number; who?: string }) {
   const d = payload?.[0]?.payload;
   if (!active || !d) return null;
   const diff = d.you != null && d.cls != null ? d.you - d.cls : null;
@@ -229,10 +237,10 @@ function Tip({ active, payload, maxMark }: { active?: boolean; payload?: { paylo
       {d.live && !d.present ? (
         <p className="text-sm text-pen">Happening now</p>
       ) : !d.present ? (
-        <p className="text-sm font-medium text-redpen">You were absent</p>
+        <p className="text-sm font-medium text-redpen">{who ? `${who} was absent` : "You were absent"}</p>
       ) : (
         <p className="flex items-baseline justify-between gap-4 text-sm">
-          <span className="text-ink-2">You</span>
+          <span className="text-ink-2">{who ?? "You"}</span>
           <span className="font-display text-xl font-semibold" style={{ color: TIER_COLOR[tierFor(d.you, maxMark)] }}>
             {d.you == null ? "pending" : `${fmt(d.you)} / ${maxMark}`}
           </span>

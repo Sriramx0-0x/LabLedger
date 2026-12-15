@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Reveal } from "@/components/motion/reveal";
 import { Spotlight } from "@/components/motion/spotlight";
-import { UserRibbon } from "@/components/shell/user-ribbon";
+import { AccountMenu } from "@/components/shell/account-menu";
 import { AttendanceStrip } from "@/components/student/attendance-strip";
 import { CalendarLauncher } from "@/components/student/calendar/calendar-launcher";
 import { isoWeekday, parse } from "@/components/student/calendar/dates";
@@ -19,7 +20,7 @@ import { asStudent } from "@/lib/db";
 import { type EntryLike, fmt, labScore, MARK_FIELDS, summarise, TIER_COLOR, tierFor } from "@/lib/marks";
 import { requireRole } from "@/lib/session";
 
-export const metadata: Metadata = { title: "My lab book" };
+export const metadata: Metadata = { title: "My labs" };
 
 export default async function StudentHome({ searchParams }: { searchParams: Promise<{ subject?: string }> }) {
   const session = await requireRole("STUDENT", "/student");
@@ -53,14 +54,23 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
             test_mark: number | null;
             portal_mark1: number | null;
             portal_mark2: number | null;
+            code_mark: number | null;
           }[]
         >`SELECT * FROM labledger_classmate_marks(${subject.id})`
       : [];
     const calendar = await calendarFor(tx, student.id, student.batchId, section.year);
-    return { student, section, subjects, subject, sessions, classmates, calendar };
+    // RLS: only published problems come back
+    const problems = subject
+      ? await tx.labProblem.findMany({
+          where: { subjectId: subject.id },
+          select: { labNumber: true, title: true },
+          orderBy: { labNumber: "asc" },
+        })
+      : [];
+    return { student, section, subjects, subject, sessions, classmates, calendar, problems };
   });
   if (!data) redirect("/login");
-  const { student, section, subjects, subject, sessions, classmates, calendar } = data;
+  const { student, section, subjects, subject, sessions, classmates, calendar, problems } = data;
 
   const mine: (EntryLike & { live: boolean })[] = sessions.map((s) => {
     const e = s.entries.find((x) => x.studentId === student.id);
@@ -72,6 +82,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
       testMark: e?.testMark ?? null,
       portalMark1: e?.portalMark1 ?? null,
       portalMark2: e?.portalMark2 ?? null,
+      codeMark: e?.codeMark ?? null,
     };
   });
   const max = subject?.maxMark ?? 5;
@@ -94,6 +105,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
           testMark: e.test_mark,
           portalMark1: e.portal_mark1,
           portalMark2: e.portal_mark2,
+          codeMark: e.code_mark,
         }),
       )
       .filter((v): v is number => v != null);
@@ -122,7 +134,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   const glance: GlanceItem[] = [
     {
       key: "avg",
-      label: "your average",
+      label: "Your average",
       value: (
         <>
           {fmt(summary.average)}
@@ -130,58 +142,61 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
         </>
       ),
       color: TIER_COLOR[tierFor(summary.average, max)],
-      note: summary.scores.length ? `across ${summary.scores.filter((s) => s.score != null).length} marked labs` : "no marks yet",
+      note: summary.scores.length ? `Across ${summary.scores.filter((s) => s.score != null).length} marked labs` : "No marks yet",
     },
     {
       key: "class",
-      label: "vs your class",
-      value: diff == null ? "—" : Math.abs(diff) <= 0.15 ? "level" : `${Math.abs(diff).toFixed(1)}`,
-      icon: diff == null ? undefined : diff > 0.15 ? "up" : diff < -0.15 ? "down" : "level",
+      label: "Against your class",
+      value: diff == null ? "Not yet" : Math.abs(diff) <= 0.15 ? "Level" : `${Math.abs(diff).toFixed(1)}`,
+      icon: diff == null || Math.abs(diff) <= 0.15 ? undefined : diff > 0 ? "up" : "down",
       note:
         diff == null
-          ? "shows up once a few labs are marked"
+          ? "Shows once a few labs are marked"
           : Math.abs(diff) <= 0.15
-            ? `right on the class average (${fmt(classMean)})`
-            : `${diff > 0 ? "above" : "below"} the class average of ${fmt(classMean)}`,
+            ? `The class average is ${fmt(classMean)}`
+            : `${diff > 0 ? "Above" : "Below"} the class average of ${fmt(classMean)}`,
     },
     {
       key: "att",
-      label: "attendance",
+      label: "Attendance",
       value: `${summary.attendance.pct}%`,
-      color: summary.attendance.pct < 75 ? "var(--pen-red)" : "var(--moss)",
-      note: `${summary.attendance.attended} of ${summary.attendance.held} labs${summary.attendance.pct < 75 && summary.attendance.held ? " · below 75%" : ""}`,
+      color: summary.attendance.pct < 75 ? "var(--pen-red)" : undefined,
+      note:
+        summary.attendance.pct < 75 && summary.attendance.held
+          ? `${summary.attendance.attended} of ${summary.attendance.held} labs, under the 75% minimum`
+          : `${summary.attendance.attended} of ${summary.attendance.held} labs`,
     },
     live != null
-      ? { key: "next", label: "right now", value: `Lab ${live}`, icon: "live", note: "is on: scan the QR in class to check in" }
+      ? {
+          key: "next",
+          label: "On now",
+          value: `Lab ${live}`,
+          note: mine.find((m) => m.live)?.present
+            ? problems.some((p) => p.labNumber === live)
+              ? "You're checked in. The lab program is below."
+              : "You're checked in."
+            : "Scan the QR code on the lab screen to check in",
+        }
       : upcoming
-        ? {
-            key: "next",
-            label: "next lab",
-            value: `Lab ${upcoming.labNumber}`,
-            icon: "lab",
-            note: `${upcoming.when} · ${upcoming.subject}`,
-          }
-        : { key: "next", label: "next lab", value: "—", note: "no more labs planned" },
+        ? { key: "next", label: "Next lab", value: `Lab ${upcoming.labNumber}`, note: `${upcoming.when}, ${upcoming.subject}` }
+        : { key: "next", label: "Next lab", value: "None planned", note: "No more labs this term" },
   ];
 
   return (
     <>
-      <UserRibbon session={session} />
-      <main className="relative mx-auto flex min-h-dvh w-full max-w-[var(--container)] flex-col px-4 pb-20 sm:px-8">
-        {/* ---------- hero: greeting · the hanging card · at a glance ---------- */}
+      <AccountMenu session={session} detail={student.usn} />
+      <main className="relative mx-auto flex w-full max-w-[var(--container)] flex-col px-4 pb-20 sm:px-8">
+        {/* ---------- hero: name, the hanging card, the figures ---------- */}
         <section
           aria-label="You"
           className="grid items-center gap-x-10 gap-y-6 pt-20 lg:grid-cols-[minmax(0,1fr)_360px_minmax(0,1fr)] lg:pt-0"
         >
           <header className="text-center lg:pb-16 lg:text-left">
-            <h1 className="leading-[0.95]">
-              <span className="mb-3 block eyebrow text-pen">Welcome back</span>
-              <span className="block break-words font-display font-semibold tracking-[-0.04em] text-ink" style={{ fontSize: nameSize }}>
-                {first}
-              </span>
+            <h1 className="break-words leading-[0.95] font-bold tracking-[-0.03em] text-ink" style={{ fontSize: nameSize }}>
+              {first}
             </h1>
-            <p className="mt-4 text-sm text-ink-2">
-              {STREAM_LABEL[section.stream]} {section.name} · Batch {student.batch.number} · {YEAR_LABEL(section.year)}
+            <p className="mt-4 text-[0.9375rem] text-ink-2">
+              {STREAM_LABEL[section.stream]} {section.name}, batch {student.batch.number}, {YEAR_LABEL(section.year)}
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
               <CalendarLauncher data={calendar} />
@@ -212,8 +227,38 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
             />
           </div>
 
-          <Glance items={glance} className="mx-auto w-full max-w-md grid-cols-2 lg:max-w-[260px] lg:grid-cols-1 lg:pb-10" />
+          <Glance items={glance} className="mx-auto w-full max-w-md lg:max-w-[270px] lg:pb-10" />
         </section>
+
+        {/* ---------- the lab programs (C), when the teacher has published any ---------- */}
+        {subject && problems.length > 0 && (
+          <section aria-labelledby="programs-h" className="mt-14">
+            <h2 id="programs-h" className="text-2xl font-bold">
+              Lab programs
+            </h2>
+            <ul className="mt-4 divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-paper-light">
+              {problems.map((p) => {
+                const m = mine.find((x) => x.labNumber === p.labNumber);
+                const on = m?.live;
+                return (
+                  <li key={p.labNumber}>
+                    <Link
+                      href={`/student/code/${p.labNumber}?subject=${subject.code.toLowerCase()}`}
+                      className="group flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4 transition-colors hover:bg-paper-deep/60"
+                    >
+                      <span className="w-16 shrink-0 font-semibold text-ink-2">Lab {p.labNumber}</span>
+                      <span className="min-w-0 flex-1 font-semibold text-ink group-hover:text-pen">{p.title}</span>
+                      {on && <span className="rounded-md bg-redpen px-2 py-0.5 text-sm font-semibold text-primary-foreground">On now</span>}
+                      <span className="text-[0.9375rem] text-ink-2 tabular-nums">
+                        {m?.codeMark != null ? `Best ${m.codeMark} / ${max}` : "Not submitted"}
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
 
         {/* ---------- below the card: attendance, then how the marks add up ---------- */}
         <div className="mt-14 space-y-8">

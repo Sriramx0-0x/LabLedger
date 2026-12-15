@@ -1,8 +1,6 @@
-import { ArrowRight, Flask } from "@phosphor-icons/react/dist/ssr";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Reveal } from "@/components/motion/reveal";
 import { PageFrame } from "@/components/shell/page-frame";
 import { YEAR_LABEL } from "@/lib/college";
 import { db } from "@/lib/db";
@@ -38,53 +36,60 @@ export default async function TeacherHome() {
     _count: true,
   });
 
-  const firstName = session.name.replace(/^Prof\.\s*/, "").split(" ")[0];
-
   return (
-    <PageFrame
-      session={session}
-      eyebrow={`good to see you, ${firstName}`}
-      title="Which lab are we opening?"
-      lead="Pick a subject. You can switch any time from the trail at the top."
-    >
-      <Reveal className="mx-auto grid w-full max-w-3xl gap-6 sm:grid-cols-2">
-        {subjects.map((s, i) => {
-          const c = counts.find((x) => x.subjectId === s.id);
+    <PageFrame session={session} title="Your subjects" lead="Open a subject to pick the year and batch.">
+      {subjects.length === 0 && (
+        <p className="max-w-[60ch] rounded-lg border border-rule bg-paper-light p-5 text-ink-2">
+          No subjects are assigned to you yet. Ask the admin to add you to a subject.
+        </p>
+      )}
+      <ul
+        hidden={subjects.length === 0}
+        className="max-w-4xl divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-paper-light"
+      >
+        {subjects.map((s) => {
+          const held = counts.find((x) => x.subjectId === s.id)?._max.labNumber ?? 0;
+          const reviews = reviewsBySubject.get(s.id) ?? 0;
           return (
-            <Link
-              key={s.id}
-              href={`/teacher/${s.code.toLowerCase()}`}
-              className="group relative block rounded-r-3xl rounded-l-lg border border-ink/15 p-7 text-primary-foreground shadow-card transition-[transform,box-shadow] duration-300 ease-[var(--ease-spring)] hover:-translate-y-2 hover:shadow-card-hover"
-              style={{
-                background: i % 2 ? "linear-gradient(150deg,#7a3b2e,#3e1f1a)" : "linear-gradient(150deg,var(--pen-blue),#1e2a44)",
-                rotate: i % 2 ? "1.2deg" : "-1.2deg",
-              }}
-            >
-              <span aria-hidden className="absolute inset-y-0 left-0 w-4 bg-ink/30" />
-              <div className="pl-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs tracking-widest text-marker">{s.code}</span>
-                  <Flask size={28} weight="duotone" className="text-marker transition-transform group-hover:rotate-12" />
-                </div>
-                <h2 className="mt-10 font-display text-3xl font-semibold leading-tight">{s.name}</h2>
-                <p className="mt-1 text-sm text-primary-foreground/75">{YEAR_LABEL(s.year)}</p>
-                {(reviewsBySubject.get(s.id) ?? 0) > 0 && (
-                  <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-marker px-2.5 py-0.5 text-xs font-bold text-ink">
-                    👁 {reviewsBySubject.get(s.id)} {reviewsBySubject.get(s.id) === 1 ? "mark" : "marks"} to check
-                  </p>
-                )}
-                <div className="mt-6 flex items-end justify-between border-t border-white/20 pt-4">
-                  <p className="text-sm">
-                    <span className="font-display text-2xl font-semibold">{c?._max.labNumber ?? 0}</span>
-                    <span className="text-primary-foreground/70"> / {s.labCount} labs held</span>
-                  </p>
-                  <ArrowRight weight="bold" className="transition-transform group-hover:translate-x-1" />
-                </div>
-              </div>
-            </Link>
+            <li key={s.id}>
+              <Link
+                href={`/teacher/${s.code.toLowerCase()}`}
+                className="group grid grid-cols-1 items-center gap-x-8 gap-y-3 px-5 py-5 transition-colors hover:bg-paper-deep/60 sm:grid-cols-[minmax(0,1fr)_auto] sm:px-6"
+              >
+                <span className="min-w-0">
+                  <span className="block text-xl font-bold text-ink group-hover:text-pen sm:text-2xl">{s.name}</span>
+                  <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.9375rem] text-ink-2">
+                    <span className="font-mono text-sm">{s.code}</span>
+                    <span>{YEAR_LABEL(s.year)}</span>
+                    {reviews > 0 && (
+                      <span className="rounded-md bg-marker/70 px-2 py-0.5 text-sm font-semibold text-ink">
+                        {reviews} {reviews === 1 ? "mark" : "marks"} to check
+                      </span>
+                    )}
+                  </span>
+                </span>
+                <LabsHeld held={held} total={s.labCount} />
+              </Link>
+            </li>
           );
         })}
-      </Reveal>
+      </ul>
     </PageFrame>
+  );
+}
+
+/** One square per lab: filled once it has been held. Same squares as the background. */
+function LabsHeld({ held, total }: { held: number; total: number }) {
+  return (
+    <span className="block">
+      <span aria-hidden className="flex gap-[3px]">
+        {Array.from({ length: total }, (_, i) => (
+          <span key={i} className={i < held ? "size-3.5 bg-pen" : "size-3.5 border border-rule-strong"} />
+        ))}
+      </span>
+      <span className="mt-1.5 block text-sm text-ink-2">
+        {held} of {total} labs held
+      </span>
+    </span>
   );
 }

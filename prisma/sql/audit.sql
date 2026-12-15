@@ -44,7 +44,8 @@ BEGIN
        AND NEW."recordMark"  IS NOT DISTINCT FROM OLD."recordMark"
        AND NEW."testMark"    IS NOT DISTINCT FROM OLD."testMark"
        AND NEW."portalMark1" IS NOT DISTINCT FROM OLD."portalMark1"
-       AND NEW."portalMark2" IS NOT DISTINCT FROM OLD."portalMark2" THEN
+       AND NEW."portalMark2" IS NOT DISTINCT FROM OLD."portalMark2"
+       AND NEW."codeMark"    IS NOT DISTINCT FROM OLD."codeMark" THEN
       RETURN NEW; -- nothing that matters changed
     END IF;
     RAISE EXCEPTION 'lab % is locked: marks cannot change', sid
@@ -57,3 +58,32 @@ $$;
 DROP TRIGGER IF EXISTS labentry_locked ON "LabEntry";
 CREATE TRIGGER labentry_locked BEFORE INSERT OR UPDATE OR DELETE ON "LabEntry"
   FOR EACH ROW EXECUTE FUNCTION labledger_lab_locked();
+
+-- ───────────── 3. Code submissions are history ─────────────
+-- An attempt can't be edited after the fact (by anyone, including the app role).
+DROP TRIGGER IF EXISTS codesubmission_no_update ON "CodeSubmission";
+CREATE TRIGGER codesubmission_no_update BEFORE UPDATE ON "CodeSubmission"
+  FOR EACH ROW EXECUTE FUNCTION labledger_append_only();
+
+-- At most 3 graded attempts per student per lab problem (the app checks first; this is the backstop).
+-- Was 5 until 2026-12-11. NOT VALID: the new limit applies to every new attempt, while
+-- attempts 4-5 already made under the old rule stay as history instead of blocking this script.
+ALTER TABLE "CodeSubmission" DROP CONSTRAINT IF EXISTS codesubmission_attempt_range;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'codesubmission_attempt_range3') THEN
+    ALTER TABLE "CodeSubmission" ADD CONSTRAINT codesubmission_attempt_range3 CHECK ("attemptNo" BETWEEN 1 AND 3) NOT VALID;
+  END IF;
+END $$;
+
+-- The rubric's numbers stay in range even if the app were bypassed.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'labproblem_rubric_range') THEN
+    ALTER TABLE "LabProblem" ADD CONSTRAINT labproblem_rubric_range CHECK (
+      "formatCredit" BETWEEN 0 AND 100 AND "partialCredit" BETWEEN 0 AND 100 AND "warningPenalty" BETWEEN 0 AND 50);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'problemtest_weight_range') THEN
+    ALTER TABLE "ProblemTest" ADD CONSTRAINT problemtest_weight_range CHECK ("weight" BETWEEN 1 AND 10);
+  END IF;
+END $$;

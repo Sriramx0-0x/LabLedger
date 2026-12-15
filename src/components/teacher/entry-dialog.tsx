@@ -1,6 +1,7 @@
 "use client";
 /** Teacher edits one student's lab entry. Every change is written to the audit log. */
-import { Camera, Globe } from "@phosphor-icons/react";
+import { Camera, Code, Globe } from "@phosphor-icons/react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect } from "react";
 import { toast } from "sonner";
@@ -38,9 +39,9 @@ export function EntryDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <p className="font-mono text-xs tracking-widest text-ink-3">{row.usn}</p>
+          <p className="font-mono text-sm text-ink-3">{row.usn}</p>
           <DialogTitle>
-            {row.name} · <span className="text-pen">Lab {lab.labNumber}</span>
+            {row.name}, Lab {lab.labNumber}
           </DialogTitle>
           <DialogDescription>
             {lab.locked
@@ -67,7 +68,8 @@ export function EntryDialog({
             <div className="grid grid-cols-2 gap-3">
               {MARK_FIELDS.map((f) => {
                 const L = MARK_LABELS[f];
-                const Icon = L.source === "photo" ? Camera : Globe;
+                const Icon = L.source === "photo" ? Camera : L.source === "code" ? Code : Globe;
+                const code = f === "codeMark";
                 return (
                   <label key={f} className="block">
                     <span className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-ink-2">
@@ -75,18 +77,26 @@ export function EntryDialog({
                     </span>
                     <input
                       name={f}
-                      inputMode="numeric"
+                      inputMode={code ? "decimal" : "numeric"}
                       defaultValue={cell?.[f] ?? ""}
-                      pattern="[0-9]*"
-                      title={`A whole number from 0 to ${maxMark}`}
+                      pattern={code ? "[0-9]+(\\.[0-9])?" : "[0-9]*"}
+                      title={code ? `A number from 0 to ${maxMark}, one decimal allowed` : `A whole number from 0 to ${maxMark}`}
                       className="h-12 w-full rounded-xl border border-ink/15 bg-paper-light px-3 text-center font-display text-2xl font-semibold outline-none transition-shadow focus-visible:shadow-card"
                     />
                   </label>
                 );
               })}
             </div>
+            <Link
+              href={`/teacher/session/${lab.id}/code/${row.id}`}
+              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-pen underline underline-offset-4"
+            >
+              <Code weight="bold" aria-hidden /> See their C program, submits and mistakes
+            </Link>
             <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-ink-2">Reason for the change (optional, kept in the audit log)</span>
+              <span className="mb-1.5 block text-xs font-semibold text-ink-2">
+                Reason for the change (kept in the audit log; required when you change the C program mark)
+              </span>
               <input
                 name="reason"
                 maxLength={200}

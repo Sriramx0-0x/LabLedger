@@ -15,6 +15,9 @@ async function signIn(page: Page, role: "teacher" | "student") {
   await page.fill("#password", who.pw);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL(role === "teacher" ? /\/teacher/ : /\/student/);
+  // Wait until React has hydrated: before that, buttons are server HTML with no click handlers,
+  // so an early click silently does nothing (seen with the calendar launcher).
+  await page.waitForFunction(() => document.documentElement.hasAttribute("data-hydrated"));
 }
 
 /** Wait for fonts, then hide things that change every second. */
@@ -22,22 +25,17 @@ async function snap(page: Page, name: string) {
   // React has hydrated, so reduced-motion settings apply and entrance fades have finished
   await page.waitForFunction(() => document.documentElement.hasAttribute("data-hydrated"));
   await page.evaluate(() => document.fonts.ready);
-  // Background tiles are CSS images: make sure all three are decoded before snapping.
-  await page.evaluate(() =>
-    Promise.all(
-      ["near", "mid", "far"].map((n) => {
-        const img = new Image();
-        img.src = `/doodles/${n}.svg`;
-        return img.decode().catch(() => undefined);
-      }),
-    ).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))),
-  );
+  // the squares backdrop draws on canvas after mount: give it two frames
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.waitForLoadState("networkidle");
-  // let any entrance animation finish (infinite ones, like the doodle drift, are frozen by Playwright)
+  // let any entrance animation finish (infinite ones are frozen by Playwright)
   await page.waitForFunction(() =>
     document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Number.POSITIVE_INFINITY),
   );
   await page.waitForTimeout(900); // JS-driven springs (Framer) settle within this
+  // A cold dev server can briefly answer 404 while it compiles a route. Never let that
+  // screen become (or be compared against) a baseline: fail loudly instead.
+  await expect(page.getByRole("heading", { name: "Page not found" })).toHaveCount(0);
   await expect(page).toHaveScreenshot(`${name}.png`, {
     fullPage: true,
     mask: [page.locator("[data-volatile]")],
@@ -79,8 +77,9 @@ test("teacher: subject → year → section → class ledger", async ({ page }) 
   await snap(page, "teacher-sections");
   await page.goto("/teacher/bcs103/1/cse-a-1");
   await snap(page, "teacher-class");
-  await page.getByRole("button", { name: /Need attention/ }).click();
-  await snap(page, "teacher-class-filter-hazard");
+  // the filter chips became a sort order + an always-visible "need attention" sidebar
+  await page.getByRole("button", { name: "Lowest marks first" }).click();
+  await snap(page, "teacher-class-order-marks");
 });
 
 test("teacher: edit a mark", async ({ page }) => {
@@ -116,7 +115,7 @@ test("flow: open lab → student scans → teacher ends lab", async ({ page, bro
   await phone.getByRole("button", { name: "Sign in" }).click();
   await phone.waitForURL(/\/student/);
   await phone.goto(`/scan/${id}?t=${token}`);
-  await expect(phone.getByText("Lab 8 attendance marked")).toBeVisible();
+  await expect(phone.getByText("You're marked present for Lab 8")).toBeVisible();
   await expect(phone).not.toHaveURL(/t=/); // token stripped from the URL
 
   // Teacher roster picks the student up on its next poll.
@@ -257,7 +256,7 @@ test("uncertain marks go to the teacher: highlighted, reviewed, then saved", asy
   await phone.getByRole("button", { name: "Sign in" }).click();
   await phone.waitForURL(/\/student/);
   await phone.goto(`/scan/${id}?t=${token}`);
-  await expect(phone.getByText(/attendance marked/)).toBeVisible();
+  await expect(phone.getByText(/marked present for Lab/)).toBeVisible();
   const send = () =>
     phone.evaluate(async (sid) => {
       const c = document.createElement("canvas");
@@ -278,7 +277,7 @@ test("uncertain marks go to the teacher: highlighted, reviewed, then saved", asy
   // teacher: highlighted, review, edit to 3, saved
   await page.goto("/teacher/bcs103/1/cse-a-1");
   await expect(page.getByText(/1 mark needs your check/)).toBeVisible();
-  await expect(page.getByText("check", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /need your check\. Review/ }).first()).toBeVisible(); // the highlighted cell
   await page.getByRole("button", { name: "Review now" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(/readers disagree/)).toBeVisible();

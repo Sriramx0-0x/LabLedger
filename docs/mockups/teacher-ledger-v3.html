@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>LabLedger Teacher Ledger v3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a teacher's marks book, calm, large and plain-spoken for teachers who are not tech-minded
+   IDEA the paper marks register on graph paper; words before colours, every colour also said in words
+   PICTURE the class ledger itself, with a "needs attention" list beside it and a per-student graph that slides in from the left
+   COLOUR LabLedger paper + ink, fountain-pen blue, the app's five score bands as soft tints
+   TYPE Geist + Geist Mono (the project's fonts), 17px body, nothing under 13px
+   LAYOUT condensing top bar; title + live chip; ledger (wide) + attention sidebar (right). Phone: sidebar first, then ledger */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f0e8,#13110d);--sheet:light-dark(#fcfbf8,#1c1914);--deep:light-dark(#ebe5d9,#25211b);--hover:light-dark(#f3eee4,#231f19);
+--ink:light-dark(#1c1914,#ede7da);--ink2:light-dark(#4a443b,#c3bbac);--ink3:light-dark(#6a6256,#9a917f);
+--rule:light-dark(#e2dacb,#332d24);
+--blue:light-dark(#2a4778,#8fa9df);--marker:light-dark(#eec455,#d9b24a);--red:light-dark(#a8361f,#ec8a73);
+--t1:light-dark(#c4472f,#d65a40);--t2:light-dark(#d9762f,#e08a45);--t3:light-dark(#dca83a,#dcae4a);--t4:light-dark(#8aa24a,#9db55a);--t5:light-dark(#4d7a45,#6aa05f);
+--tint:32%;
+--ease:cubic-bezier(.22,1,.36,1);--bar:64px;--tabs:46px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root.large{font-size:118.75%}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:calc(var(--bar) + var(--tabs) + 16px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit}
+.mono{font-family:"Geist Mono",ui-monospace,monospace}
+canvas.bgc{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+#hot{-webkit-mask-image:radial-gradient(180px circle at var(--mx,-999px) var(--my,-999px),#000,transparent);mask-image:radial-gradient(180px circle at var(--mx,-999px) var(--my,-999px),#000,transparent)}
+#probe{position:absolute;visibility:hidden}
+.g{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1480px;margin:0 auto}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
+/* top bar (from v2) */
+#top{position:fixed;top:0;left:0;right:0;z-index:20;padding-top:env(safe-area-inset-top,0px);transition:transform .45s var(--ease)}
+#top::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--bg) 93%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+#top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--rule);opacity:var(--p,0)}
+#top>*{position:relative}
+.bar{display:flex;align-items:center;gap:12px;height:calc(var(--bar) - 12px * var(--p,0))}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.0625rem;color:var(--ink);text-decoration:none;flex:none}
+.logo svg{width:22px;height:22px;transition:transform .5s var(--ease)}
+.logo:hover svg{transform:rotate(90deg)}
+.mini{font-size:.875rem;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:var(--p,0);padding-left:14px;border-left:1px solid var(--rule)}
+.sp{flex:1}
+.tb{height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:10px;border:1px solid var(--rule);background:var(--sheet);color:var(--ink2);cursor:pointer;font-size:.875rem;flex:none;white-space:nowrap}
+.tb:hover{color:var(--ink);border-color:var(--ink3)}
+.tb[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tb svg{width:14px;height:14px}
+.tb.sq{width:40px;padding:0;justify-content:center}
+.av{width:36px;height:36px;border-radius:50%;background:var(--blue);color:var(--sheet);display:grid;place-items:center;font-size:.8125rem;font-weight:600;flex:none}
+.tabs{display:flex;gap:2px;height:var(--tabs);align-items:stretch;overflow-x:auto;scrollbar-width:none}
+.tabs a{display:flex;align-items:center;padding:0 16px;font-size:.9375rem;color:var(--ink2);text-decoration:none;white-space:nowrap;position:relative}
+.tabs a::after{content:"";position:absolute;left:16px;right:16px;bottom:0;height:2px;background:var(--blue);transform:scaleX(0);transition:transform .35s var(--ease)}
+.tabs a[aria-current]{color:var(--ink);font-weight:600}
+.tabs a[aria-current]::after{transform:none}
+.prog{position:absolute;left:0;right:0;bottom:0;height:3px;background:repeating-linear-gradient(90deg,var(--blue) 0 6px,transparent 6px 9px);clip-path:inset(0 calc(100% - var(--sp,0) * 100%) 0 0);opacity:.75}
+
+/* page */
+main{position:relative;z-index:1;padding-top:calc(var(--bar) + var(--tabs) + env(safe-area-inset-top,0px));padding-bottom:120px}
+.hero{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px 28px;padding:32px 0 24px}
+.hero h1{font-size:clamp(2rem,4.2vw,3rem);line-height:1.05;letter-spacing:-.03em;margin:0 0 8px;font-weight:700;text-wrap:balance}
+.hero p{margin:0;color:var(--ink2);font-size:1.0625rem}
+.chip{display:flex;align-items:center;gap:12px;background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:12px 16px}
+.chip b{font-weight:600}
+.live{width:10px;height:10px;background:var(--t5);flex:none;animation:blink 2s steps(2) infinite}
+@keyframes blink{50%{opacity:.35}}
+.layout{display:grid;gap:20px;grid-template-columns:minmax(0,1fr);grid-template-areas:"side" "main"}
+@media(min-width:1100px){.layout{grid-template-columns:minmax(0,1fr) 340px;grid-template-areas:"main side";align-items:start}}
+.card{background:var(--sheet);border:1px solid var(--rule);border-radius:14px;box-shadow:0 1px 0 rgb(31 26 20/.04),0 14px 30px -22px rgb(73 52 22/.35)}
+h2{font-size:1.375rem;letter-spacing:-.015em;margin:0;font-weight:600}
+
+/* ledger */
+.ledger{grid-area:main;padding:22px 22px 18px}
+.lhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:14px 20px;margin-bottom:16px}
+.help{display:flex;align-items:center;gap:8px;margin:6px 0 0;color:var(--ink2);font-size:.9375rem}
+.help svg{width:18px;height:18px;flex:none;color:var(--blue)}
+.tools{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-end}
+.field{display:grid;gap:4px;font-size:.875rem;color:var(--ink2)}
+.field input{font:inherit;font-size:1rem;color:var(--ink);background:var(--bg);border:1px solid var(--ink3);border-radius:10px;height:44px;padding:0 14px;width:min(280px,80vw)}
+.sorts{display:flex;flex-wrap:wrap;gap:4px}
+.sorts button{height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--rule);background:transparent;color:var(--ink2);cursor:pointer;font-size:.9375rem}
+.sorts button:hover{border-color:var(--ink3);color:var(--ink)}
+.sorts button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.count{font-size:.875rem;color:var(--ink3);margin:0 0 8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+#tbl{font-size:1rem}
+#tbl th,#tbl td{padding:0;border-bottom:1px solid var(--rule);text-align:center}
+#tbl thead th{font-size:.875rem;font-weight:500;color:var(--ink2);padding:10px 4px;white-space:nowrap;border-bottom:2px solid var(--rule)}
+#tbl thead th:first-child,#tbl .nm{text-align:left}
+#tbl .nm{position:sticky;left:0;background:var(--sheet);padding:10px 14px 10px 6px;min-width:13.5rem;font-weight:400;z-index:1}
+#tbl tbody tr{cursor:pointer;transition:background .15s}
+#tbl tbody tr:hover,#tbl tbody tr:hover .nm{background:var(--hover)}
+.who{background:none;border:0;padding:0;cursor:pointer;font-weight:600;font-size:1rem;text-align:left;display:flex;align-items:center;gap:6px}
+.who svg{width:14px;height:14px;color:var(--blue);opacity:0;transform:translateX(-4px);transition:.2s var(--ease)}
+tr:hover .who svg,.who:focus-visible svg{opacity:1;transform:none}
+tr:hover .who{color:var(--blue)}
+.usn{color:var(--ink3);font-size:.8125rem}
+.sub2{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin-top:2px}
+.sub2 .pill{font-size:.8125rem;padding:2px 9px;margin:0}
+.m{padding:5px 3px!important}
+.m span{display:grid;place-items:center;height:2.5rem;min-width:3.1rem;border-radius:7px;font-variant-numeric:tabular-nums;font-weight:500}
+.m .ab{background:var(--deep);color:var(--red);font-size:.8125rem;font-weight:600}
+.t1{background:color-mix(in srgb,var(--t1) var(--tint),var(--sheet))}.t2{background:color-mix(in srgb,var(--t2) var(--tint),var(--sheet))}.t3{background:color-mix(in srgb,var(--t3) var(--tint),var(--sheet))}.t4{background:color-mix(in srgb,var(--t4) var(--tint),var(--sheet))}.t5{background:color-mix(in srgb,var(--t5) var(--tint),var(--sheet))}
+.avg{font-weight:600;font-variant-numeric:tabular-nums;padding:0 12px!important;white-space:nowrap}
+.avg small,.att small{font-weight:400;color:var(--ink3);font-size:.8125rem}
+.att{padding:0 12px!important;white-space:nowrap;font-variant-numeric:tabular-nums}
+.att.low{color:var(--red);font-weight:600}
+.status{padding:6px 10px!important;text-align:left!important}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:.875rem;padding:4px 10px;border-radius:999px;white-space:nowrap;margin:2px 4px 2px 0;font-weight:500}
+.pill i{width:8px;height:8px;flex:none}
+.pill.help{background:color-mix(in srgb,var(--t1) 16%,var(--sheet));color:var(--red)}.pill.help i{background:var(--t1)}
+.pill.lowat{background:color-mix(in srgb,var(--t3) 22%,var(--sheet));color:light-dark(#7a5410,#e7c27a)}.pill.lowat i{background:var(--t3)}
+.pill.ok{color:var(--ink2);padding-left:0}.pill.ok i{background:var(--ink3);opacity:.5}
+.pill.top{background:color-mix(in srgb,var(--t5) 16%,var(--sheet));color:light-dark(#2f5a2a,#9fd093)}.pill.top i{background:var(--t5)}
+.empty{padding:32px 8px!important;color:var(--ink2);text-align:left!important}
+.empty button{margin-left:8px}
+.legend{display:flex;gap:8px 18px;flex-wrap:wrap;margin-top:16px;font-size:.875rem;color:var(--ink2)}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:14px;height:14px;border-radius:3px}
+
+/* sidebar */
+.side{grid-area:side;display:grid;gap:16px}
+@media(min-width:1100px){.side{position:sticky;top:calc(var(--bar) + var(--tabs) + 4px);max-height:calc(100vh - var(--bar) - var(--tabs) - 20px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border-radius:14px}}
+@media(min-width:640px) and (max-width:1099px){.side{grid-template-columns:1fr 1fr}}
+.panel{padding:18px 16px 10px}
+.panel h3{display:flex;align-items:center;gap:10px;margin:0 0 2px;font-size:1.0625rem;font-weight:600}
+.panel h3 b{font-size:.875rem;min-width:1.7rem;height:1.7rem;padding:0 6px;border-radius:999px;display:grid;place-items:center}
+#hzPanel h3 b{background:color-mix(in srgb,var(--t1) 18%,var(--sheet));color:var(--red)}
+#atPanel h3 b{background:color-mix(in srgb,var(--t3) 24%,var(--sheet));color:light-dark(#7a5410,#e7c27a)}
+.rule{margin:0 0 8px;color:var(--ink3);font-size:.8125rem}
+.list{list-style:none;margin:0;padding:0}
+.list button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--rule);padding:12px 6px;cursor:pointer;border-radius:0;align-items:center}
+.list li:first-child button{border-top:0}
+.list button:hover{background:var(--hover)}
+.list .nmx{font-weight:600}
+.list .why{grid-column:1;color:var(--ink2);font-size:.875rem}
+.list .px{grid-row:1/3;grid-column:2;display:flex;gap:3px;align-items:center}
+.px i{width:11px;height:11px;background:var(--deep)}
+.px i.p{background:var(--t5)}.px i.a{background:var(--t1)}
+.list .go{grid-column:1/3;font-size:.8125rem;color:var(--blue);display:none}
+.list button:hover .go,.list button:focus-visible .go{display:block}
+.none{color:var(--ink2);font-size:.9375rem;padding:8px 6px 12px}
+
+/* student graph: a native <dialog> that slides in from the left */
+dialog.sheet{margin:0;inset:0 auto 0 0;height:100%;max-height:none;width:min(680px,100vw);max-width:100vw;border:0;border-right:1px solid var(--rule);padding:0;background:var(--sheet);color:var(--ink);box-shadow:24px 0 60px -30px rgb(20 14 6/.5);overflow:auto;overscroll-behavior:contain}
+dialog.sheet[open]{animation:sin .4s var(--ease)}
+dialog.sheet.out{animation:sout .22s ease-in forwards}
+dialog.sheet::backdrop{background:rgb(20 16 10/.38);backdrop-filter:blur(2px)}
+@keyframes sin{from{transform:translateX(-40px);opacity:0}}
+@keyframes sout{to{transform:translateX(-40px);opacity:0}}
+.sh{position:sticky;top:0;z-index:2;background:var(--sheet);display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:20px 22px 14px;border-bottom:1px solid var(--rule)}
+.sh h2{font-size:clamp(1.5rem,3vw,1.9rem);letter-spacing:-.02em;outline:none}
+.sh p{margin:4px 0 0;color:var(--ink2);font-size:.9375rem}
+.close{height:44px;padding:0 16px;display:flex;align-items:center;gap:8px;border-radius:10px;border:1px solid var(--ink3);background:var(--sheet);cursor:pointer;font-weight:500;flex:none}
+.close:hover{background:var(--hover)}
+.close svg{width:14px;height:14px}
+.sb{padding:18px 22px 8px}
+.pills{margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+.k{border:1px solid var(--rule);background:var(--bg);border-radius:12px;padding:8px 14px}
+.k dt{font-size:.8125rem;color:var(--ink2);display:flex;align-items:center;gap:6px}
+.k dd{margin:0;font-size:1.6rem;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.k dd small{font-size:.875rem;color:var(--ink3);font-weight:400}
+.k.diff{display:flex;align-items:center;gap:8px;font-weight:600;font-size:1rem}
+.k.up{background:color-mix(in srgb,var(--t5) 16%,var(--sheet));color:light-dark(#2f5a2a,#9fd093)}
+.k.dn{background:color-mix(in srgb,var(--t1) 14%,var(--sheet));color:var(--red)}
+.sw{width:18px;height:0;border-top:3px solid var(--blue);border-radius:2px}
+.sw.d{border-top:2px dashed var(--ink3)}
+.fig{position:relative;height:clamp(280px,40vh,360px)}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fig text{font:12px "Geist Mono",monospace;fill:var(--ink2)}
+.fig text.ab{fill:var(--red);font-weight:600}
+.draw{stroke-dasharray:1;stroke-dashoffset:1;animation:dr 1.4s var(--ease) .15s forwards}
+.fade{opacity:0;animation:fd .6s ease .5s forwards}
+@keyframes dr{to{stroke-dashoffset:0}}
+@keyframes fd{to{opacity:1}}
+.tip{position:absolute;pointer-events:none;background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:10px 14px;box-shadow:0 14px 30px -14px rgb(40 30 15/.45);min-width:12rem;font-size:.9375rem;opacity:0;transition:opacity .15s;z-index:3}
+.tip.on{opacity:1}
+.tip b{display:block;font-size:1.0625rem;margin-bottom:2px}
+.tip p{margin:0;display:flex;justify-content:space-between;gap:16px}
+.tip .dl{font-size:.875rem;margin-top:2px}
+.glegend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.875rem;color:var(--ink2);margin:10px 0 18px}
+.glegend span{display:flex;align-items:center;gap:8px}
+.bands{width:44px;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--t1),var(--t2),var(--t3),var(--t4),var(--t5));opacity:.6}
+.labt{font-size:1rem;margin-bottom:8px}
+.labt th,.labt td{padding:10px 8px;border-bottom:1px solid var(--rule);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.labt th:first-child,.labt td:first-child{text-align:left}
+.labt thead th{font-size:.875rem;font-weight:500;color:var(--ink2)}
+.labt .pos{color:light-dark(#2f5a2a,#9fd093)}.labt .neg{color:var(--red)}
+.sf{position:sticky;bottom:0;background:var(--sheet);border-top:1px solid var(--rule);display:flex;justify-content:space-between;gap:10px;padding:12px 22px calc(12px + env(safe-area-inset-bottom,0px))}
+.sf button{height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--bg);cursor:pointer;display:flex;align-items:center;gap:8px}
+.sf button:hover{border-color:var(--ink3)}
+.sf span{align-self:center;color:var(--ink3);font-size:.875rem;text-align:center}
+h3.sub{font-size:1.0625rem;margin:6px 0 8px;font-weight:600}
+
+/* mockup controls */
+.dock{position:fixed;z-index:30;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--sheet);border:1px solid var(--rule);border-radius:14px;box-shadow:0 18px 40px -16px rgb(40 30 15/.45);width:min(300px,calc(100vw - 32px))}
+.dock summary{cursor:pointer;padding:12px 14px;font-size:.875rem;font-weight:600;list-style:none;display:flex;justify-content:space-between}
+.dock summary::after{content:"+";color:var(--ink3);font-weight:400}
+.dock[open] summary::after{content:"\2013"}
+.dock .in{display:grid;gap:8px;padding:0 14px 14px}
+.dock label{font-size:.8125rem;color:var(--ink3);margin-top:2px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button,.act{font-size:.8125rem;padding:6px 10px;border-radius:8px;border:1px solid var(--rule);background:transparent;color:var(--ink2);cursor:pointer;min-height:34px}
+.seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.foot{color:var(--ink3);font-size:.875rem;margin-top:18px}
+#top.gone{transform:translateY(calc(-1 * (var(--bar) - 12px) - env(safe-area-inset-top,0px)))}
+.today{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);margin-bottom:20px}
+@media(min-width:900px){.today{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}}
+.today .card{padding:20px 22px}
+.today h2{font-size:1.25rem}
+.qrwrap{display:flex;gap:22px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.qr{background:#fff;border-radius:10px;border:1px solid var(--rule)}
+#qr{width:184px;height:184px;flex:none;padding:9px}
+.qr rect{fill:#fff;transition:fill .2s}
+.qr rect.k{fill:#1c1914}
+.qrmeta{flex:1;min-width:190px}
+.big{font-size:2.75rem;font-weight:600;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+.segs{display:grid;grid-template-columns:repeat(20,1fr);gap:3px;margin:14px 0 8px}
+.segs i{aspect-ratio:1;background:var(--deep);transition:background .3s}
+.segs i.f{background:var(--blue)}
+.segs.warn i.f{background:var(--marker)}
+.muted{color:var(--ink2);font-size:.875rem;margin:4px 0 0}
+.proj{margin-top:14px;height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--ink3);background:var(--sheet);cursor:pointer;display:inline-flex;align-items:center;gap:8px;font-weight:500}
+.proj:hover{background:var(--hover)}
+.proj svg{width:16px;height:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:12px;margin:14px 0 10px}
+.stat{background:var(--deep);border-radius:10px;padding:12px 14px}
+.stat b{display:block;font-size:1.75rem;letter-spacing:-.02em;font-weight:600;font-variant-numeric:tabular-nums}
+.stat b.bump{animation:bump .6s var(--ease)}
+@keyframes bump{from{transform:translateY(-8px);color:var(--t5)}}
+.stat span{font-size:.875rem;color:var(--ink2)}
+.feed{list-style:none;margin:0;padding:0}
+.feed li{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--rule);font-size:.9375rem}
+.feed li:first-child{border-top:0}
+.feed li.new{animation:in .6s var(--ease) both}
+.feed .dot{width:8px;height:8px;background:var(--t5);flex:none}
+.feed .t{margin-left:auto;color:var(--ink3);font-size:.875rem;white-space:nowrap}
+@keyframes in{from{opacity:0;transform:translateY(-8px)}}
+.tod{padding:0 6px!important}
+.here,.notyet{display:inline-flex;align-items:center;gap:5px;font-size:.875rem;white-space:nowrap;border-radius:999px;padding:4px 10px}
+.here{background:color-mix(in srgb,var(--t5) 18%,var(--sheet));color:light-dark(#2f5a2a,#9fd093);font-weight:600}
+.here svg{width:12px;height:12px}
+.notyet{color:var(--ink3)}
+.here.pop{animation:pop .7s var(--ease)}
+@keyframes pop{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.12)}100%{transform:none}}
+#tbl tr.flash,#tbl tr.flash .nm{animation:flash 1.8s ease}
+@keyframes flash{0%,35%{background:color-mix(in srgb,var(--t5) 16%,var(--sheet))}}
+dialog.qrbig{border:0;border-radius:18px;padding:24px 28px;background:var(--sheet);color:var(--ink);text-align:center;max-width:94vw;max-height:96vh}
+dialog.qrbig::backdrop{background:rgb(20 16 10/.72)}
+#qrBig{width:min(70vh,80vw);height:min(70vh,80vw);padding:14px;display:block;margin:0 auto 16px}
+.qrbig p{margin:0 0 14px;font-size:1.25rem}
+.qrbig .close{margin:0 auto}
+@media(max-width:700px){.mini,.tb .lbl{display:none}.ledger{padding:16px 12px}.hero{padding-top:24px}#tbl .nm{min-width:10rem}}
+@media(prefers-reduced-motion:reduce){*,::before,::after,::backdrop{transition:none!important;animation:none!important}.draw{stroke-dashoffset:0}.fade{opacity:1}}
+</style>
+</head>
+<body>
+<span id="probe"></span>
+<canvas class="bgc" id="lines" aria-hidden="true"></canvas>
+<canvas class="bgc" id="hot" aria-hidden="true"></canvas>
+<canvas class="bgc" id="px" aria-hidden="true"></canvas>
+
+<header id="top" data-calm>
+  <div class="g"><div class="wrap">
+    <div class="bar">
+      <a class="logo" href="#main" aria-label="LabLedger home"><svg viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="var(--blue)"/><rect x="12" y="1" width="9" height="9" fill="var(--marker)"/><rect x="1" y="12" width="9" height="9" fill="var(--t5)"/><rect x="12" y="12" width="9" height="9" fill="var(--t1)"/></svg>LabLedger</a>
+      <span class="mini">Data Structures Lab, batch B2</span>
+      <span class="sp"></span>
+      <button class="tb" id="bigText" type="button" aria-pressed="false"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M1 12 4.5 3h1L9 12M2.3 9h5.4M10 12l1.8-5h.4L14 12" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><span class="lbl">Larger text</span></button>
+      <button class="tb sq" id="pause" type="button" aria-pressed="false"></button>
+      <span class="av" aria-label="Signed in as A. Rao">AR</span>
+    </div>
+    <nav class="tabs" aria-label="Sections"><a href="#today">Today</a><a href="#ledgerCard" aria-current="page">Ledger</a><a href="#atPanel">Attendance</a></nav>
+  </div></div>
+  <div class="prog" aria-hidden="true"></div>
+</header>
+
+<main class="g" id="main"><div class="wrap">
+  <div class="hero">
+    <div data-calm><h1>Data Structures Lab</h1><p>CS301, batch B2. 24 students, 8 of 12 labs done.</p></div>
+    <div class="chip" data-calm><span class="live"></span><span><b>Lab 9 check-in open</b> until 12:30</span></div>
+  </div>
+
+  <section class="today" id="today" aria-label="Today's lab">
+    <div class="card" id="qrCard" data-calm>
+      <h2>Lab 9 check-in</h2>
+      <p class="muted">Students scan this code to mark themselves present. It changes every minute, so a photo of it cannot be sent to someone at home.</p>
+      <div class="qrwrap">
+        <svg id="qr" class="qr" viewBox="0 0 25 25" shape-rendering="crispEdges" role="img" aria-label="Check-in QR code"></svg>
+        <div class="qrmeta">
+          <div class="big mono" id="secs">60</div>
+          <p class="muted">seconds until a new code</p>
+          <div class="segs" id="segs"></div>
+          <p class="muted">The previous code still works for one more minute.</p>
+          <button class="proj" id="projBtn" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Show on projector</button>
+        </div>
+      </div>
+    </div>
+    <div class="card" id="liveCard" data-calm>
+      <h2>Who is here</h2>
+      <div class="stats">
+        <div class="stat"><b id="hereN">15</b><span>checked in of 24</span></div>
+        <div class="stat"><b id="notN">9</b><span>not here yet</span></div>
+        <div class="stat"><b>6</b><span>sheets to check</span></div>
+      </div>
+      <ul class="feed" id="feed" aria-live="polite"></ul>
+    </div>
+  </section>
+
+  <div class="layout">
+    <section class="card ledger" id="ledgerCard" data-calm aria-labelledby="lh">
+      <div class="lhead">
+        <div><h2 id="lh">Marks for every lab</h2>
+          <p class="help"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 2l11 6.2-4.8 1.3 2.9 5-1.9 1.1-2.9-5L4 13.9z" fill="currentColor"/></svg>Click a student to see their marks graph.</p></div>
+        <div class="tools">
+          <label class="field" for="q">Find a student<input id="q" type="search" placeholder="Name or USN" autocomplete="off"></label>
+          <div class="field"><span id="sortLbl">Order</span><div class="sorts" role="group" aria-labelledby="sortLbl"><button data-s="roll" aria-pressed="true">By roll number</button><button data-s="marks" aria-pressed="false">Lowest marks first</button><button data-s="att" aria-pressed="false">Lowest attendance first</button></div></div>
+        </div>
+      </div>
+      <p class="count" id="count" aria-live="polite"></p>
+      <div class="scroll"><table id="tbl"></table></div>
+      <div class="legend" aria-label="What the colours mean"><span><i class="t1"></i>Needs help, 0 to 6</span><span><i class="t2"></i>Below average, 7 to 8</span><span><i class="t3"></i>Average, 9 to 10</span><span><i class="t4"></i>Good, 11 to 13</span><span><i class="t5"></i>Excellent, 14 to 15</span></div>
+      <p class="foot">Mockup with sample students and marks. Every mark is out of 15.</p>
+    </section>
+
+    <aside class="side" aria-label="Students who need attention">
+      <section class="card panel" id="hzPanel" data-calm><h3>Needs help with marks <b id="hzN"></b></h3><p class="rule">2 of the last 3 labs at 6 or below, or an average of 6 or below.</p><ul class="list" id="hzList"></ul></section>
+      <section class="card panel" id="atPanel" data-calm><h3>Attendance below 80% <b id="atN"></b></h3><p class="rule">Squares show labs 1 to 8: green present, red absent.</p><ul class="list" id="atList"></ul></section>
+    </aside>
+  </div>
+</div></main>
+
+<dialog class="sheet" id="sheet" aria-labelledby="sName">
+  <div class="sh">
+    <div><h2 id="sName" tabindex="-1"></h2><p id="sMeta"></p><div class="pills" id="sPills"></div></div>
+    <button class="close" id="sClose" type="button"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" stroke-width="1.8"/></svg>Close</button>
+  </div>
+  <div class="sb">
+    <dl class="chips" id="sChips"></dl>
+    <div class="fig" id="fig"><svg id="chart" role="img"></svg><div class="tip" id="tip"></div></div>
+    <div class="glegend"><span><i class="sw"></i>This student</span><span><i class="sw d"></i>Class average</span><span><i class="bands"></i>Score bands</span></div>
+    <h3 class="sub">Lab by lab</h3>
+    <table class="labt" id="labt"></table>
+  </div>
+  <div class="sf"><button id="sPrev" type="button">&larr; Previous student</button><span id="sPos"></span><button id="sNext" type="button">Next student &rarr;</button></div>
+</dialog>
+
+<dialog class="qrbig" id="qrDlg" aria-labelledby="qrT">
+  <p id="qrT"><b>Lab 9 check-in.</b> Scan to mark yourself present. New code in <span class="mono" id="secs2">60</span> seconds.</p>
+  <svg id="qrBig" class="qr" viewBox="0 0 25 25" shape-rendering="crispEdges" aria-hidden="true"></svg>
+  <button class="close" id="qrClose" type="button"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" stroke-width="1.8"/></svg>Close</button>
+</dialog>
+
+<details class="dock" id="dock" data-calm>
+  <summary>Mockup controls</summary>
+  <div class="in">
+    <label>Background</label>
+    <div class="seg" id="modes"><button data-v="live" class="on">Live events</button><button data-v="calm">Calm</button><button data-v="cursor">Cursor trail</button><button data-v="off">Off</button></div>
+    <label>Square size</label>
+    <div class="seg" id="sizes"><button data-v="8">8px</button><button data-v="10" class="on">10px</button><button data-v="12">12px</button><button data-v="16">16px</button></div>
+    <label for="str">Strength</label>
+    <input type="range" id="str" min="25" max="100" value="80" style="accent-color:var(--blue)">
+    <label>Top bar on scroll</label>
+    <div class="seg" id="bars"><button data-v="shrink" class="on">Condense</button><button data-v="hide">Condense, hide going down</button></div>
+    <label>Theme</label>
+    <div class="seg" id="themes"><button data-v="" class="on">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div>
+    <div class="seg" style="margin-top:6px"><button class="act" id="simIn" type="button">Simulate a check-in</button><button class="act" id="simQr" type="button">Rotate QR now</button></div>
+  </div>
+</details>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const root=document.documentElement,top=$('#top');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+/* ---------- sample class (same rules as src/lib/marks.ts) ---------- */
+const LABS=8,MAX=15,TH=MAX*2/5;
+const names=["Aarav Shetty","Diya Rao","Kabir Nair","Ananya Iyer","Rohan Kulkarni","Meera Pillai","Ishaan Hegde","Sana Qureshi","Vikram Bhat","Nisha Menon","Arjun Gowda","Tara Joshi","Rahul Das","Pooja Kamath","Nikhil Reddy","Fatima Sheikh","Siddharth Rao","Kavya Shenoy","Aditya Prabhu","Lakshmi Naidu","Manish Kumar","Riya D'Souza","Varun Acharya","Sneha Patil"];
+const fixed={"Kabir Nair":[9,8,7,6,5,7,4,5],"Sana Qureshi":[11,null,10,12,null,9,null,11],"Arjun Gowda":[7,6,null,5,null,4,6,null],"Nisha Menon":[6,5,6,7,5,6,8,5],"Vikram Bhat":[12,13,null,11,12,null,13,12],"Tara Joshi":[10,9,8,6,7,5,6,4],"Rahul Das":[9,10,null,null,11,10,9,10],"Kavya Shenoy":[14,15,14,15,15,14,15,14]};
+const tier=v=>{const r=v/MAX;return r<=.4?1:r<=.55?2:r<=.72?3:r<.9?4:5};
+const TIERN=["","Needs help","Below average","Average","Good","Excellent"];
+const fmt=v=>v==null?'–':(Math.round(v*10)/10).toString();
+const S=names.map((name,i)=>{let marks=fixed[name];
+  if(!marks){const base=8.5+rnd()*5,ab=rnd()<.3?rnd()*LABS|0:-1;marks=Array.from({length:LABS},(_,l)=>l===ab?null:Math.max(7,Math.min(15,Math.round(base+(rnd()-.5)*4))))}
+  const sc=marks.filter(v=>v!=null),avg=sc.reduce((a,b)=>a+b,0)/sc.length,att=sc.length,pct=Math.round(att/LABS*100),last3=sc.slice(-3);
+  const hz=sc.length>=3&&(last3.filter(v=>v<=TH).length>=2||avg<=TH);
+  return{i,name,usn:'1LL22CS0'+(11+i),marks,avg,att,pct,last3,hz,low:pct<80,top:avg>=13.5}});
+const queue=[7,15,2,20,12,23,18,21,10];S.forEach(s=>s.here=!queue.includes(s.i));
+const tick14='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 5 9.5 10.5 3" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const hereCell=s=>s.here?`<span class="here">${tick14}Here</span>`:'<span class="notyet">Not yet</span>';
+const classAvg=Array.from({length:LABS},(_,l)=>{const v=S.map(s=>s.marks[l]).filter(x=>x!=null);return v.reduce((a,b)=>a+b,0)/v.length});
+const flags=s=>(s.hz?'<span class="pill help"><i></i>Needs help</span>':'')+(s.low?'<span class="pill lowat"><i></i>Low attendance</span>':'')+(!s.hz&&!s.low&&s.top?'<span class="pill top"><i></i>Excellent</span>':'');
+const pills=s=>(s.hz?'<span class="pill help"><i></i>Needs help</span>':'')+(s.low?'<span class="pill lowat"><i></i>Low attendance</span>':'')+(!s.hz&&!s.low?(s.top?'<span class="pill top"><i></i>Excellent</span>':'<span class="pill ok"><i></i>On track</span>'):'');
+
+/* ---------- ledger table ---------- */
+let sortBy='roll',order=S.map(s=>s.i);
+const arrow='<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7h8M8 3.5 11.5 7 8 10.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+function renderTable(){const q=$('#q').value.trim().toLowerCase();
+  let list=S.filter(s=>!q||s.name.toLowerCase().includes(q)||s.usn.toLowerCase().includes(q));
+  if(sortBy==='marks')list.sort((a,b)=>a.avg-b.avg);else if(sortBy==='att')list.sort((a,b)=>a.pct-b.pct||a.avg-b.avg);
+  order=list.map(s=>s.i);
+  let h='<thead><tr><th scope="col">Student</th>'+Array.from({length:LABS},(_,l)=>`<th scope="col">Lab ${l+1}</th>`).join('')+'<th scope="col">Lab 9 today</th><th scope="col">Average</th><th scope="col">Attendance</th></tr></thead><tbody>';
+  if(!list.length)h+=`<tr><td class="empty" colspan="${LABS+4}">No student matches “${esc($('#q').value)}”.<button class="tb" id="clearQ" type="button">Clear search</button></td></tr>`;
+  for(const s of list){h+=`<tr data-i="${s.i}"><th scope="row" class="nm"><button class="who" type="button" data-i="${s.i}" aria-label="Open marks graph for ${esc(s.name)}">${esc(s.name)}${arrow}</button><span class="sub2"><span class="usn mono">${s.usn}</span>${flags(s)}</span></th>`;
+    s.marks.forEach((v,l)=>{h+=v==null?`<td class="m"><span class="ab">Absent</span></td>`:`<td class="m"><span class="t${tier(v)}" title="Lab ${l+1}: ${v} out of 15, ${TIERN[tier(v)].toLowerCase()}">${v}</span></td>`});
+    h+=`<td class="tod">${hereCell(s)}</td><td class="avg" title="Average out of 15">${fmt(s.avg)}</td><td class="att${s.low?' low':''}" title="Came to ${s.att} of ${LABS} labs">${s.pct}%</td></tr>`}
+  $('#tbl').innerHTML=h+'</tbody>';
+  $('#count').textContent=q?`${list.length} of ${S.length} students match`:`All ${S.length} students`;
+  requestAnimationFrame(calm)}
+$('#tbl').addEventListener('click',e=>{if(e.target.closest('#clearQ')){$('#q').value='';renderTable();$('#q').focus();return}const tr=e.target.closest('tr[data-i]');if(tr)openSheet(+tr.dataset.i)});
+$('#q').addEventListener('input',renderTable);
+$('.sorts').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sortBy=b.dataset.s;$$('.sorts button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderTable()});
+
+/* ---------- sidebar: who needs attention ---------- */
+const sq=s=>s.marks.map(v=>`<i class="${v==null?'a':'p'}"></i>`).join('');
+const last3=s=>s.last3.map(v=>`<i class="t${tier(v)}" style="background:var(--t${tier(v)})"></i>`).join('');
+function renderSide(){const hz=S.filter(s=>s.hz).sort((a,b)=>a.avg-b.avg),at=S.filter(s=>s.low).sort((a,b)=>a.pct-b.pct);
+  $('#hzN').textContent=hz.length;$('#atN').textContent=at.length;
+  const item=(s,why,pic)=>`<li><button type="button" data-i="${s.i}"><span class="nmx">${esc(s.name)}</span><span class="why">${why}</span><span class="px" aria-hidden="true">${pic}</span><span class="go">Open marks graph</span></button></li>`;
+  $('#hzList').innerHTML=hz.length?hz.map(s=>item(s,`Average ${fmt(s.avg)}. Last 3 labs: ${s.last3.join(', ')}`,last3(s))).join(''):'<li class="none">No one right now.</li>';
+  $('#atList').innerHTML=at.length?at.map(s=>item(s,`${s.pct}%, came to ${s.att} of ${LABS} labs`,sq(s))).join(''):'<li class="none">Everyone is above 80%.</li>'}
+$('.side').addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(b)openSheet(+b.dataset.i)});
+
+/* ---------- student graph (same design as the student page's "You vs class average") ---------- */
+const dlg=$('#sheet'),fig=$('#fig'),svg=$('#chart'),tip=$('#tip');let cur=-1,opener=null;
+function mono(p){const n=p.length;if(n<2)return n?`M${p[0]}`:'';const dx=[],m=[],t=[];
+  for(let i=0;i<n-1;i++){dx[i]=p[i+1][0]-p[i][0];m[i]=(p[i+1][1]-p[i][1])/dx[i]}
+  t[0]=m[0];t[n-1]=m[n-2];for(let i=1;i<n-1;i++)t[i]=m[i-1]*m[i]<=0?0:3*(dx[i-1]+dx[i])/((2*dx[i]+dx[i-1])/m[i-1]+(dx[i]+2*dx[i-1])/m[i]);
+  let d=`M${p[0]}`;for(let i=0;i<n-1;i++){const h=dx[i]/3;d+=`C${p[i][0]+h},${p[i][1]+t[i]*h} ${p[i+1][0]-h},${p[i+1][1]-t[i+1]*h} ${p[i+1]}`}return d}
+let geo=null;
+function draw(animate){if(cur<0)return;const s=S[cur],W=fig.clientWidth,H=fig.clientHeight;if(!W)return;
+  const L=30,R=14,T=12,B=46,x=l=>L+l*(W-L-R)/(LABS-1),y=v=>T+(1-v/MAX)*(H-T-B),short=W<460;
+  let g=`<defs><linearGradient id="yf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--blue)" stop-opacity=".22"/><stop offset="1" stop-color="var(--blue)" stop-opacity=".02"/></linearGradient></defs>`;
+  [[0,.4,1],[.4,.55,2],[.55,.72,3],[.72,.9,4],[.9,1,5]].forEach(([a,b,k])=>g+=`<rect x="${L}" y="${y(b*MAX)}" width="${W-L-R}" height="${y(a*MAX)-y(b*MAX)}" fill="var(--t${k})" opacity=".09"/>`);
+  for(let v=0;v<=MAX;v+=3)g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)" stroke-dasharray="2 6"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  g+=`<line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--ink3)" opacity=".5"/>`;
+  for(let l=0;l<LABS;l++){g+=`<text x="${x(l)}" y="${H-B+20}" text-anchor="middle">${short?'L':'Lab '}${l+1}</text>`;if(s.marks[l]==null)g+=`<text class="ab" x="${x(l)}" y="${H-B+37}" text-anchor="middle">${short?'abs':'Absent'}</text><rect x="${x(l)-5}" y="${y(0)-5}" width="10" height="10" fill="var(--sheet)" stroke="var(--red)" stroke-width="2"/>`}
+  const cp=classAvg.map((v,l)=>[x(l),y(v)]),sp=s.marks.map((v,l)=>v==null?null:[x(l),y(v)]).filter(Boolean);
+  g+=`<path d="${mono(cp)}" fill="none" stroke="var(--ink3)" stroke-width="1.75" stroke-dasharray="5 5"/>`;
+  const line=mono(sp);
+  if(sp.length>1)g+=`<path class="${animate?'fade':''}" d="${line}L${sp[sp.length-1][0]},${y(0)}L${sp[0][0]},${y(0)}Z" fill="url(#yf)"/>`;
+  g+=`<path class="${animate?'draw':''}" pathLength="1" d="${line}" fill="none" stroke="var(--blue)" stroke-width="2.75" stroke-linecap="round"/>`;
+  s.marks.forEach((v,l)=>{if(v!=null)g+=`<circle class="${animate?'fade':''}" cx="${x(l)}" cy="${y(v)}" r="5.5" fill="var(--t${tier(v)})" stroke="var(--sheet)" stroke-width="2"/>`});
+  g+=`<line id="guide" x1="0" x2="0" y1="${T}" y2="${y(0)}" stroke="var(--ink3)" stroke-dasharray="3 4" opacity="0"/>`;
+  svg.innerHTML=g;geo={x,L,R,W};
+  svg.setAttribute('aria-label',`Line chart of ${s.name}'s mark in each lab compared with the class average. `+s.marks.map((v,l)=>`Lab ${l+1}: ${v==null?'absent':v}, class ${fmt(classAvg[l])}`).join('; '))}
+const ro=new ResizeObserver(()=>draw(false));ro.observe(fig);
+fig.addEventListener('pointermove',e=>{if(!geo)return;const r=fig.getBoundingClientRect(),px=e.clientX-r.left,l=Math.max(0,Math.min(LABS-1,Math.round((px-geo.L)/((geo.W-geo.L-geo.R)/(LABS-1))))),s=S[cur],v=s.marks[l],c=classAvg[l],gx=geo.x(l);
+  const gl=$('#guide');gl.setAttribute('x1',gx);gl.setAttribute('x2',gx);gl.setAttribute('opacity',1);
+  const d=v==null?null:v-c;
+  tip.innerHTML=`<b>Lab ${l+1}</b>`+(v==null?'<p style="color:var(--red);font-weight:600">Absent</p>':`<p><span>${esc(s.name.split(' ')[0])}</span><strong style="color:var(--t${tier(v)})">${v} / 15</strong></p>`)+`<p><span>Class average</span><span>${fmt(c)}</span></p>`+(d==null?'':`<p class="dl" style="color:${d>=0?'light-dark(#2f5a2a,#9fd093)':'var(--red)'}">${Math.abs(d)<.05?'Level with the class':`${fmt(Math.abs(d))} ${d>0?'above':'below'} the class`}</p>`);
+  tip.classList.add('on');const tw=tip.offsetWidth;tip.style.left=Math.max(0,Math.min(r.width-tw,gx+14>r.width-tw?gx-tw-14:gx+14))+'px';tip.style.top='8px'});
+fig.addEventListener('pointerleave',()=>{tip.classList.remove('on');$('#guide')?.setAttribute('opacity',0)});
+function fill(i){cur=i;const s=S[i],ca=classAvg.reduce((a,b)=>a+b,0)/LABS,d=s.avg-ca;
+  $('#sName').textContent=s.name;$('#sMeta').textContent=`${s.usn}. Came to ${s.att} of ${LABS} labs (${s.pct}%).`;$('#sPills').innerHTML=pills(s);
+  $('#sChips').innerHTML=`<div class="k"><dt><i class="sw" style="border-color:var(--t${tier(s.avg)})"></i>Their average</dt><dd>${fmt(s.avg)} <small>/ 15</small></dd></div><div class="k"><dt><i class="sw d"></i>Class average</dt><dd>${fmt(ca)} <small>/ 15</small></dd></div>`+
+    `<div class="k diff ${d>.15?'up':d<-.15?'dn':''}">${Math.abs(d)<=.15?'Right on the class average':`${d>0?'&uarr;':'&darr;'} ${fmt(Math.abs(d))} ${d>0?'above':'below'} the class`}</div>`;
+  $('#labt').innerHTML='<thead><tr><th>Lab</th><th>Mark</th><th>Class average</th><th>Difference</th></tr></thead><tbody>'+s.marks.map((v,l)=>{const df=v==null?null:v-classAvg[l];
+    return`<tr><td>Lab ${l+1}</td><td>${v==null?'<span class="neg">Absent</span>':v+' / 15'}</td><td>${fmt(classAvg[l])}</td><td class="${df==null?'':df>=0?'pos':'neg'}">${df==null?'–':(df>=0?'+':'−')+fmt(Math.abs(df))}</td></tr>`}).join('')+'</tbody>';
+  const p=order.indexOf(i);$('#sPos').textContent=p<0?'':`${p+1} of ${order.length}`;
+  tip.classList.remove('on');draw(!reduced);dlg.scrollTop=0}
+function openSheet(i){opener=document.activeElement;fill(i);if(!dlg.open){dlg.classList.remove('out');dlg.showModal()}draw(!reduced);$('#sName').focus()}
+function closeSheet(){if(!dlg.open)return;if(reduced){dlg.close();return}dlg.classList.add('out');setTimeout(()=>{dlg.close();dlg.classList.remove('out')},210)}
+dlg.addEventListener('close',()=>{cur=-1;if(opener&&opener.isConnected)opener.focus()});
+dlg.addEventListener('cancel',e=>{e.preventDefault();closeSheet()});
+dlg.addEventListener('click',e=>{if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX>r.right)closeSheet()}});
+$('#sClose').addEventListener('click',closeSheet);
+const step=k=>{const list=order.length?order:S.map(s=>s.i);let p=list.indexOf(cur);p=p<0?0:(p+k+list.length)%list.length;fill(list[p])};
+$('#sPrev').addEventListener('click',()=>step(-1));$('#sNext').addEventListener('click',()=>step(1));
+
+/* ---------- larger text toggle, remembered ---------- */
+const bt=$('#bigText');function setBig(v){root.classList.toggle('large',v);bt.setAttribute('aria-pressed',v);store.set('ll-large',v?'1':'0');requestAnimationFrame(calm)}
+bt.addEventListener('click',()=>setBig(!root.classList.contains('large')));setBig(store.get('ll-large')==='1');
+
+/* ---------- the pixel grid engine (from v2) ---------- */
+const lc=$('#lines').getContext('2d'),hc=$('#hot').getContext('2d'),ctx=$('#px').getContext('2d');
+const G={mode:'live',C:10,str:.8,bar:'shrink',paused:reduced||store.get('ll-grid-paused')==='1'};
+let W=0,H=0,cols=0,rows=0,n=0,born,dur,peak,col,act,list,block,pal=[],lineC='',hotC='',dark=false,raf=0,last=0,acc=0,hue=0,lx=-1,ly=-1;
+const rgb=v=>{const p=$('#probe');p.style.color=`var(${v})`;return getComputedStyle(p).color.match(/[\d.]+/g).slice(0,3).map(Number)};
+const mix=(a,b,t)=>`rgb(${a.map((x,i)=>Math.round(x*t+b[i]*(1-t))).join(',')})`;
+function palette(){const ink=rgb('--ink'),bg=rgb('--bg'),bl=rgb('--blue');dark=bg[0]<100;pal=['--blue','--t5','--marker','--t1','--t2','--t3','--t4','--t5'].map(k=>`rgb(${rgb(k).join(',')})`);lineC=mix(ink,bg,dark?.07:.075);hotC=mix(bl,bg,dark?.4:.32)}
+function drawLines(){for(const[c,f]of[[lc,lineC],[hc,hotC]]){c.clearRect(0,0,W,H);c.fillStyle=f;for(let x=0;x<=cols;x++)c.fillRect(x*G.C,0,1,H);for(let y=0;y<=rows;y++)c.fillRect(0,y*G.C,W,1)}}
+function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  for(const c of[lc,hc,ctx]){c.canvas.width=Math.round(W*d);c.canvas.height=Math.round(H*d);c.setTransform(d,0,0,d,0,0)}
+  cols=Math.ceil(W/G.C);rows=Math.ceil(H/G.C);const N=cols*rows;n=0;
+  born=new Float32Array(N);dur=new Float32Array(N);peak=new Float32Array(N);col=new Uint8Array(N);act=new Uint8Array(N);list=new Int32Array(N);block=new Uint8Array(N);
+  drawLines();calm();kick()}
+function calm(){if(!block)return;block.fill(0);const C=G.C;
+  for(const el of $$('[data-calm]')){const r=el.getBoundingClientRect();if(r.bottom<0||r.top>H||!r.width)continue;
+    const x0=Math.max(0,Math.floor(r.left/C)),x1=Math.min(cols-1,Math.floor(r.right/C)),y0=Math.max(0,Math.floor(r.top/C)),y1=Math.min(rows-1,Math.floor(r.bottom/C));
+    for(let y=y0;y<=y1;y++)block.fill(1,y*cols+x0,y*cols+x1+1)}}
+const env=u=>u<.16?1-(1-u/.16)**3:(1-(u-.16)/.84)**2;
+function light(x,y,pk,c,delay,d,t){if(x<0||y<0||x>=cols||y>=rows)return;const i=y*cols+x;if(block[i])return;
+  if(act[i]){const u=(t-born[i])/dur[i];if(u>=0&&u<1&&peak[i]*env(u)>pk*.7)return}else{act[i]=1;list[n++]=i}
+  born[i]=t+delay;dur[i]=d;peak[i]=pk;col[i]=c}
+function halo(r,M,c,pk,d,speed){const C=G.C,t=performance.now(),x0=Math.floor(r.left/C),x1=Math.floor(r.right/C),y0=Math.floor(r.top/C),y1=Math.floor(r.bottom/C);
+  for(let y=Math.max(0,y0-M);y<=Math.min(rows-1,y1+M);y++)for(let x=Math.max(0,x0-M);x<=Math.min(cols-1,x1+M);x++){
+    const dx=x<x0?x0-x:x>x1?x-x1:0,dy=y<y0?y0-y:y>y1?y-y1:0,e=Math.hypot(dx,dy);if(e>M)continue;const f=e/M;if(rnd()>.9-f*.75)continue;light(x,y,pk*(1-f)**1.3,c,e*speed+rnd()*90,d,t)}
+  kick()}
+const running=()=>!G.paused&&G.mode!=='off'&&!document.hidden;
+const vis=el=>{const r=el.getBoundingClientRect(),hb=top.getBoundingClientRect().bottom;return r.bottom>hb+20&&r.top<H-40?r:null};
+function pulse(el,c,M){if(!running())return;const v=vis(el);halo(v||$('.tabs a').getBoundingClientRect(),v?M:16,c,.75,900,38)}
+function spawn(dt){acc+=dt;const every=G.mode==='calm'?70:G.mode==='live'?120:220;
+  while(acc>every){acc-=every;const x=rnd()*cols|0,y=rnd()*rows|0,t=performance.now(),q=rnd(),c=q<.8?0:q<.9?2:1,pk=.22+rnd()*.22,d=2400+rnd()*1800;
+    const sh=[[0,0]].concat(rnd()<.5?[[1,0]]:[],rnd()<.35?[[0,1],[1,1]]:[]);for(const[a,b]of sh)light(x+a,y+b,pk,c,rnd()*240,d,t)}}
+function render(t){ctx.clearRect(0,0,W,H);const C=G.C,A=G.str*(dark?.85:.62);let fs=-1;
+  for(let k=n-1;k>=0;k--){const i=list[k],u=(t-born[i])/dur[i];if(u>=1||block[i]){act[i]=0;list[k]=list[--n];continue}if(u<0)continue;
+    const e=env(u),v=peak[i]*e;if(v<.01)continue;if(col[i]!==fs){fs=col[i];ctx.fillStyle=pal[fs]}
+    const s=(C-1)*(.3+.7*e),o=(C-1-s)/2;ctx.globalAlpha=Math.min(1,v*A);ctx.fillRect((i%cols)*C+1+o,((i/cols)|0)*C+1+o,s,s)}
+  ctx.globalAlpha=1}
+function loop(t){raf=0;const dt=Math.min(64,t-(last||t));last=t;if(running())spawn(dt);render(t);if(running()||n)raf=requestAnimationFrame(loop);else last=0}
+function kick(){if(!raf)raf=requestAnimationFrame(loop)}
+document.addEventListener('visibilitychange',kick);
+const hot=$('#hot');
+addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;hot.style.setProperty('--mx',e.clientX+'px');hot.style.setProperty('--my',e.clientY+'px');
+  if(G.mode==='cursor'&&running()){const C=G.C,x=e.clientX/C|0,y=e.clientY/C|0,t=performance.now();if(lx<0){lx=x;ly=y}const st=Math.max(Math.abs(x-lx),Math.abs(y-ly),1);hue=(hue+.015)%5;
+    for(let k=1;k<=st;k++){const px=Math.round(lx+(x-lx)*k/st),py=Math.round(ly+(y-ly)*k/st);light(px,py,.85,3+(hue|0),0,700,t);if(rnd()<.5)light(px+(rnd()*3|0)-1,py+(rnd()*3|0)-1,.45,3+(hue|0),60,600,t)}
+    lx=x;ly=y;kick()}},{passive:true});
+document.addEventListener('pointerleave',()=>{lx=-1});
+addEventListener('pointerdown',e=>{if(document.querySelector('dialog[open]')||e.target.closest('[data-calm],a,button,input,summary,dialog'))return;halo({left:e.clientX,right:e.clientX,top:e.clientY,bottom:e.clientY},14,0,.8,800,30)});
+const pb=$('#pause');
+function setPause(v){G.paused=v;pb.setAttribute('aria-pressed',v);const l=v?'Play background animation':'Pause background animation';pb.setAttribute('aria-label',l);pb.title=l;
+  pb.innerHTML=v?'<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 2l9 5-9 5z" fill="currentColor"/></svg>':'<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="2" width="4" height="10" fill="currentColor"/><rect x="8" y="2" width="4" height="10" fill="currentColor"/></svg>';
+  store.set('ll-grid-paused',v?'1':'0');kick()}
+pb.addEventListener('click',()=>setPause(!G.paused));
+
+/* live check-ins: the chip counts up and the paper pulses green around it */
+/* QR made of 625 squares; the card and the projector view always show the same code */
+const finder=(x,y)=>{for(const[fx,fy]of[[0,0],[18,0],[0,18]]){const dx=x-fx,dy=y-fy;if(dx>=-1&&dx<=7&&dy>=-1&&dy<=7){if(dx<0||dy<0||dx>6||dy>6)return 0;const e=Math.max(Math.abs(dx-3),Math.abs(dy-3));return e===3||e<=1?1:0}}return -1};
+const mkQr=el=>{let h='';for(let i=0;i<625;i++)h+=`<rect x="${i%25}" y="${i/25|0}" width="1" height="1" style="transition-delay:${(Math.random()*.45).toFixed(2)}s"/>`;el.innerHTML=h;return[...el.querySelectorAll('rect')]};
+const qa=mkQr($('#qr')),qb=mkQr($('#qrBig'));
+function drawQr(){for(let i=0;i<625;i++){const f=finder(i%25,i/25|0),k=f===-1?Math.random()<.47:f===1;qa[i].classList.toggle('k',k);qb[i].classList.toggle('k',k)}}
+drawQr();
+$('#segs').innerHTML='<i></i>'.repeat(20);const segs=$$('#segs i');let left=60;
+function rotate(){left=60;drawQr();pulse($('#qrCard'),0,26)}
+/* check-ins: feed line, counters, the student's "Lab 9 today" cell, and a green pulse */
+const feedEl=$('#feed'),hm=d=>d.toTimeString().slice(0,5);
+function addFeed(s,time,isNew){const li=document.createElement('li');if(isNew)li.className='new';li.innerHTML='<span class="dot"></span><span></span><span class="t mono"></span>';li.children[1].textContent=s.name+' checked in';li.children[2].textContent=time;feedEl.prepend(li);while(feedEl.children.length>5)feedEl.lastChild.remove()}
+{const t0=Date.now();[0,1,3,4].forEach((i,k)=>addFeed(S[i],hm(new Date(t0-(4-k)*60000)),false))}
+function counts(bump){const h=S.filter(s=>s.here).length;$('#hereN').textContent=h;$('#notN').textContent=S.length-h;
+  if(bump)for(const id of['#hereN','#notN']){const b=$(id);b.classList.remove('bump');void b.offsetWidth;b.classList.add('bump')}}
+counts(false);
+function checkIn(){const i=queue.shift();if(i==null)return;const s=S[i];s.here=true;addFeed(s,hm(new Date()),true);counts(true);
+  const tr=$(`#tbl tr[data-i="${i}"]`);if(tr){tr.querySelector('.tod').innerHTML=hereCell(s).replace('class="here"','class="here pop"');tr.classList.remove('flash');void tr.offsetWidth;tr.classList.add('flash')}
+  pulse($('#liveCard'),1,10)}
+setInterval(checkIn,9000);
+$('#simIn').addEventListener('click',checkIn);
+$('#simQr').addEventListener('click',rotate);
+/* countdown; in the last 10 seconds the bar turns yellow and the paper flickers around the code */
+function tick(){left--;if(left<=0)rotate();$('#secs').textContent=left;$('#secs2').textContent=left;const k=Math.round(left/3);segs.forEach((x,j)=>x.classList.toggle('f',j<k));$('#segs').classList.toggle('warn',left<=10);
+  if(left<=10&&running()){const r=vis($('#qrCard'));if(r)halo(r,2,2,.6,700,60)}}
+tick();setInterval(tick,1000);
+const qd=$('#qrDlg');$('#projBtn').addEventListener('click',()=>qd.showModal());$('#qrClose').addEventListener('click',()=>qd.close());
+
+/* top bar: condenses with scroll, pixel progress strip */
+let ticking=false,lastY=scrollY;
+function onScroll(){ticking=false;const y=scrollY,max=root.scrollHeight-innerHeight;top.style.setProperty('--p',Math.min(1,y/120).toFixed(3));top.style.setProperty('--sp',max>0?(y/max).toFixed(4):0);
+  if(G.bar==='hide'){if(y>lastY+6&&y>300)top.classList.add('gone');else if(y<lastY-6||y<300)top.classList.remove('gone')}
+  lastY=y;calm()}
+const tabs=$$('.tabs a'),spy=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting)tabs.forEach(a=>a.getAttribute('href')==='#'+e.target.id?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))},{rootMargin:'-40% 0px -55% 0px'});
+spy.observe($('#today'));spy.observe($('#ledgerCard'));
+addEventListener('scroll',()=>{if(!ticking){ticking=true;requestAnimationFrame(onScroll)}},{passive:true});
+
+/* mockup controls */
+const pick=(g,fn)=>$(g).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$(g).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));fn(b.dataset.v)});
+pick('#modes',v=>{G.mode=v;lx=-1;if(v==='off'){n=0;act.fill(0);ctx.clearRect(0,0,W,H)}kick()});
+pick('#sizes',v=>{G.C=+v;size()});
+pick('#bars',v=>{G.bar=v;top.classList.remove('gone')});
+$('#str').addEventListener('input',e=>{G.str=e.target.value/100;kick()});
+pick('#themes',v=>{if(v)root.dataset.theme=v;else delete root.dataset.theme});
+$('#dock').addEventListener('toggle',()=>requestAnimationFrame(calm));
+const themeObs=new MutationObserver(()=>{palette();drawLines();if(dlg.open)draw(false)});themeObs.observe(root,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{palette();drawLines()});
+let rt=0;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(size,120)});
+const bodyObs=new ResizeObserver(()=>calm());bodyObs.observe(document.body);
+
+/* boot */
+renderTable();renderSide();palette();size();setPause(G.paused);onScroll();
+document.fonts?.ready.then(calm);
+if(running()){const t=performance.now();for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)if(rnd()<.14)light(x,y,.35+rnd()*.2,rnd()<.85?0:2,(x+y)*7+rnd()*120,900,t);setTimeout(()=>pulse($('#qrCard'),0,22),900);kick()}
+}
+</script>
+</body>
+</html>

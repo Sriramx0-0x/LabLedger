@@ -8,7 +8,7 @@ import { MARK_FIELDS, type MarkField } from "@/lib/marks";
 import { hit, RULES, waitText } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request";
 import { checkCsvText, readFormLimited, UploadError } from "@/lib/uploads";
-import { Id, MarkText, parseOr400 } from "@/lib/validation";
+import { Id, markTextFor, parseOr400 } from "@/lib/validation";
 
 const Fields = z.object({ subject: Id, batch: Id });
 
@@ -19,10 +19,12 @@ const COLUMN: Record<string, MarkField | "present"> = {
   observation: "portalMark1",
   obs: "portalMark1",
   viva: "portalMark2",
+  code: "codeMark",
+  "c program": "codeMark",
   present: "present",
 };
 
-/** Imports the same CSV layout /api/export produces. Unknown USNs are skipped, never created. */
+/** Imports a CSV with "Lab N Record/Test/Observation/Viva" columns (/api/export now writes .xlsx). Unknown USNs are skipped, never created. */
 export async function POST(req: Request) {
   // Check the caller BEFORE reading the upload, so a stranger can't make us parse a 2 MB body.
   let me: Awaited<ReturnType<typeof currentTeacher>>;
@@ -102,8 +104,8 @@ export async function POST(req: Request) {
         const raw = (row[c.header] ?? "").trim();
         if (c.field === "present") data.present = /^(y|yes|1|true|p)$/i.test(raw);
         else {
-          // Same rule as the mark form: a whole number (no "2.5", "1e0", "0x3"), then the subject's range.
-          const m = raw === "" ? null : MarkText.safeParse(raw);
+          // Same rule as the mark form: a whole number (code: one decimal allowed; never "1e0", "0x3"), then the range.
+          const m = raw === "" ? null : markTextFor(c.field).safeParse(raw);
           const n = m === null ? null : m.success ? m.data : Number.NaN;
           if (n != null && (Number.isNaN(n) || n > subject.maxMark))
             return NextResponse.json(

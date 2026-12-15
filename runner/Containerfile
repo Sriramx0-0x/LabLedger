@@ -1,0 +1,13 @@
+# The sandbox image for students' C programs.   Build: pnpm runner:build
+#
+# It only compiles /job/main.c and runs it against /job/tests/*.in. The limits that
+# make it safe (no network, read-only, memory/CPU/process caps, no capabilities)
+# are set when each container starts: see src/lib/runner/podman.ts.
+FROM docker.io/library/alpine:3.21
+# gcc + C library headers; coreutils for GNU `timeout` (clear exit code 124 on a time-out)
+RUN apk add --no-cache gcc musl-dev coreutils \
+ && adduser -D -H -u 10001 runner
+COPY run.sh /runner/run.sh
+RUN chmod 0555 /runner/run.sh
+USER 10001
+ENTRYPOINT ["/runner/run.sh"]

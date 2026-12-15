@@ -29,6 +29,18 @@ GRANT SELECT, INSERT ON "MarkEdit", "AuditEvent" TO labledger_app; -- insert-onl
 GRANT SELECT ON "Student", "LabSession" TO labledger_student;
 GRANT SELECT, INSERT, UPDATE ON "LabEntry", "Sheet" TO labledger_student;
 GRANT SELECT, INSERT, DELETE ON "StudentNote" TO labledger_student;
+-- appearance: read + upsert their own row. No DELETE (nothing needs it), and the app role gets
+-- nothing at all: only student requests ever touch this table.
+GRANT SELECT, INSERT, UPDATE ON "StudentPreference" TO labledger_student;
+
+-- C programs. Teachers write problems and tests (through the app role, after the
+-- subject check in src/lib/teacher.ts). Students may read published problems and ONLY
+-- the visible example tests: hidden tests decide the mark, so the student role can't
+-- read them at all, even through a bug in our code. Grading reads them as the app role.
+GRANT SELECT, INSERT, UPDATE, DELETE ON "LabProblem", "ProblemTest" TO labledger_app;
+GRANT SELECT ON "CodeSubmission" TO labledger_app; -- teachers read submitted code; only students submit
+GRANT SELECT ON "LabProblem", "ProblemTest" TO labledger_student;
+GRANT SELECT, INSERT ON "CodeSubmission" TO labledger_student; -- no UPDATE/DELETE: attempts can't be undone
 
 -- ───────────── row-level security ─────────────
 -- "Whose request is this?" The app sets it per transaction (src/lib/db.ts asStudent()).
@@ -38,7 +50,8 @@ LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('app.user_id', true), ''
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['Student', 'LabSession', 'LabEntry', 'Sheet', 'StudentNote'] LOOP
+  FOREACH t IN ARRAY ARRAY['Student', 'LabSession', 'LabEntry', 'Sheet', 'StudentNote', 'StudentPreference',
+                           'LabProblem', 'ProblemTest', 'CodeSubmission'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     -- the app role keeps full row access (its checks live in src/lib/authz.ts)
     EXECUTE format('DROP POLICY IF EXISTS app_all ON %I', t);
@@ -70,6 +83,24 @@ CREATE POLICY student_own ON "StudentNote" TO labledger_student
   USING ("studentId" IN (SELECT id FROM "Student"))
   WITH CHECK ("studentId" IN (SELECT id FROM "Student"));
 
+-- ...and their own appearance settings.
+CREATE POLICY student_own ON "StudentPreference" TO labledger_student
+  USING ("studentId" IN (SELECT id FROM "Student"))
+  WITH CHECK ("studentId" IN (SELECT id FROM "Student"));
+
+-- ...published C problems...
+CREATE POLICY student_own ON "LabProblem" TO labledger_student
+  USING ("published");
+
+-- ...only the VISIBLE example tests of a published problem (hidden ones never)...
+CREATE POLICY student_own ON "ProblemTest" TO labledger_student
+  USING ("visible" AND "problemId" IN (SELECT id FROM "LabProblem"));
+
+-- ...and their own code submissions, only on their own entries.
+CREATE POLICY student_own ON "CodeSubmission" TO labledger_student
+  USING ("entryId" IN (SELECT id FROM "LabEntry"))
+  WITH CHECK ("entryId" IN (SELECT id FROM "LabEntry"));
+
 -- ───────────── class average without exposing classmates ─────────────
 -- Students may compare against the class average, but must never receive another
 -- student's marks. This function runs as its OWNER (security definer) so it can read
@@ -77,11 +108,13 @@ CREATE POLICY student_own ON "StudentNote" TO labledger_student
 --   - for the caller's own batch (from app.user_id, not a parameter they could change)
 --   - only closed labs, and only labs with at least 3 students present
 --     (with fewer, the "average" would give someone's mark away)
-CREATE OR REPLACE FUNCTION labledger_classmate_marks(p_subject text)
+-- (dropped first: CREATE OR REPLACE can't change the columns a function returns)
+DROP FUNCTION IF EXISTS labledger_classmate_marks(text);
+CREATE FUNCTION labledger_classmate_marks(p_subject text)
 RETURNS TABLE (lab_number int, present boolean, record_mark double precision, test_mark double precision,
-               portal_mark1 double precision, portal_mark2 double precision)
+               portal_mark1 double precision, portal_mark2 double precision, code_mark double precision)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-  SELECT s."labNumber", e."present", e."recordMark", e."testMark", e."portalMark1", e."portalMark2"
+  SELECT s."labNumber", e."present", e."recordMark", e."testMark", e."portalMark1", e."portalMark2", e."codeMark"
   FROM "LabSession" s
   JOIN "LabEntry" e ON e."sessionId" = s.id
   WHERE s."subjectId" = p_subject

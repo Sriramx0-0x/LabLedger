@@ -28,7 +28,7 @@ export function buildCsp(nonce: string, dev: boolean) {
     "img-src 'self' data: blob:", // blob: = camera preview, data: = canvas textures
     "font-src 'self' data:",
     `connect-src 'self'${dev ? " ws: wss:" : ""}`, // dev: hot reload websocket
-    "worker-src 'self' blob:", // page-curl worker + notification service worker
+    "worker-src 'self' blob:", // notification service worker
     "media-src 'self' blob:",
     "object-src 'none'", // no plugins / <embed>
     "base-uri 'self'", // stops <base href="evil"> re-pointing relative URLs

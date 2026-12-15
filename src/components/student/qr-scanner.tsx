@@ -102,7 +102,9 @@ export function QrScanner({ onClose }: { onClose: () => void }) {
         </motion.div>
       </div>
       <div className="relative px-6 pb-10 text-center">
-        <p className="eyebrow text-marker">{found ? "got it, signing you in…" : "point at the lab QR"}</p>
+        <p className="text-lg font-semibold text-marker">
+          {found ? "Found it. Checking you in…" : "Point your camera at the QR code on the lab screen"}
+        </p>
         {note && <p className="mx-auto mt-2 max-w-xs text-sm text-paper-light/85">{note}</p>}
       </div>
       <button

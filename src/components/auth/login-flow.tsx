@@ -8,7 +8,7 @@
  *   "Not a …?" ─▶ the exact reverse: content fades, sheet shrinks back into
  *                 the book, the cover swings shut.
  */
-import { ArrowLeft, ArrowRight, ChalkboardTeacher, Student } from "@phosphor-icons/react";
+import { ArrowLeft, ChalkboardTeacher, Student } from "@phosphor-icons/react";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
@@ -23,7 +23,7 @@ type Role = "TEACHER" | "STUDENT";
 const ROLES: Record<Role, { title: string; note: string; idLabel: string; idHint: string; color: string; Icon: typeof Student }> = {
   TEACHER: {
     title: "Teacher",
-    note: "run labs, see the ledger",
+    note: "Run labs and keep the marks ledger",
     idLabel: "College email",
     idHint: "name@college.edu",
     color: "var(--pen-blue)",
@@ -31,7 +31,7 @@ const ROLES: Record<Role, { title: string; note: string; idLabel: string; idHint
   },
   STUDENT: {
     title: "Student",
-    note: "scan in, see your marks",
+    note: "Check in to labs and see your marks",
     idLabel: "USN",
     idHint: "1LL26CS001",
     color: "var(--pen-red)",
@@ -152,14 +152,11 @@ export function LoginFlow({ next, initialRole, scanning }: { next?: string; init
         animate={{ opacity: opening ? 0.35 : 1, scale: opening ? 0.98 : 1 }}
         transition={{ duration: 0.3 }}
       >
-        <p className="eyebrow text-pen">{scanning ? "one step before you scan in" : "welcome to"}</p>
-        <h1 className="font-display text-[clamp(2.8rem,1.8rem+5vw,5.5rem)] font-semibold leading-none">
-          Lab<span className="text-pen">Ledger</span>
+        <h1 className="text-[clamp(2.2rem,1.6rem+2.6vw,3.4rem)] leading-tight font-bold tracking-[-0.02em]">
+          {scanning ? "Sign in to check in" : "Sign in"}
         </h1>
-        <p className="mx-auto mt-3 max-w-[46ch] text-ink-2">
-          {scanning
-            ? "Sign in as a student and you'll go straight back to today's lab."
-            : "Marks written once. Students scan in and photograph their sheets, and the marks go straight into the record."}
+        <p className="mx-auto mt-3 max-w-[46ch] text-lg text-ink-2">
+          {scanning ? "Use your USN and password. You'll go straight back to today's lab." : "Are you a teacher or a student?"}
         </p>
       </motion.div>
 
@@ -185,7 +182,7 @@ export function LoginFlow({ next, initialRole, scanning }: { next?: string; init
                 layoutId={`sheet-${role}`}
                 transition={LAUNCH}
                 style={{ borderRadius: RADIUS }}
-                className="ruled relative overflow-hidden border border-ink/15 bg-paper-light shadow-card"
+                className="paper-object ruled relative overflow-hidden border border-ink/15 bg-paper-light shadow-card"
                 data-focus-zone
               >
                 <span aria-hidden className="absolute inset-y-0 left-0 w-3" style={{ background: ROLES[role].color }} />
@@ -223,7 +220,7 @@ export function LoginFlow({ next, initialRole, scanning }: { next?: string; init
                         autoComplete="username"
                         placeholder={ROLES[role].idHint}
                         autoCapitalize={role === "STUDENT" ? "characters" : "none"}
-                        className={cn(role === "STUDENT" && "font-mono uppercase tracking-wider")}
+                        className={cn(role === "STUDENT" && "font-mono uppercase")}
                         aria-invalid={state?.field === "loginId" || undefined}
                         enterKeyHint="next"
                         onKeyDown={onFieldKey("loginId")}
@@ -260,7 +257,7 @@ export function LoginFlow({ next, initialRole, scanning }: { next?: string; init
                       )}
                     </AnimatePresence>
                     <Button type="submit" size="lg" className="w-full" disabled={pending}>
-                      {pending ? "Checking…" : "Sign in"} {!pending && <ArrowRight weight="bold" />}
+                      {pending ? "Checking…" : "Sign in"}
                     </Button>
                   </form>
                 </motion.div>
@@ -273,8 +270,8 @@ export function LoginFlow({ next, initialRole, scanning }: { next?: string; init
       </LayoutGroup>
 
       <p className="mt-10 text-center text-sm text-ink-3">
-        New here?{" "}
-        <Link href="/" className="ink-link font-medium text-ink-2">
+        First time here?{" "}
+        <Link href="/" className="font-medium text-pen underline underline-offset-[3px]">
           See how LabLedger works
         </Link>
       </p>
@@ -302,7 +299,6 @@ function Book({
   onOpen: () => void;
 }) {
   const R = ROLES[role];
-  const tilt = index ? 1.5 : -1.5;
   // 3D only while the cover is moving. Idle books stay flat 2D layers, which the
   // browser antialiases; 3D-composited layers get jagged edges in Chromium.
   const [anim3d, setAnim3d] = useState(returning);
@@ -321,7 +317,7 @@ function Book({
   } as const;
   return (
     <motion.div
-      className="relative"
+      className="paper-object relative"
       style={{ perspective: live3d ? 1400 : undefined, zIndex: opening ? 2 : 1 }}
       initial={returning ? false : { opacity: 0, y: 30, scale: 0.9 }}
       animate={
@@ -342,8 +338,8 @@ function Book({
         onClick={onOpen}
         aria-label={`Sign in as ${R.title}: ${R.note}`}
         className="group relative block aspect-[4/5] w-full cursor-pointer text-left"
-        style={{ rotate: tilt, transformStyle: live3d ? "preserve-3d" : "flat", boxShadow: "0 0 0 1px transparent" }}
-        whileHover={opening ? undefined : { y: -8, rotate: 0, scale: 1.02 }}
+        style={{ transformStyle: live3d ? "preserve-3d" : "flat", boxShadow: "0 0 0 1px transparent" }}
+        whileHover={opening ? undefined : { y: -4 }}
         whileTap={{ scale: 0.97 }}
         transition={spring}
       >
@@ -363,7 +359,7 @@ function Book({
           className="ruled absolute inset-[6px] left-[10px] overflow-hidden border border-ink/15 bg-paper-light [outline:1px_solid_transparent]"
         >
           <span aria-hidden className="absolute inset-y-0 left-0 w-3" style={{ background: R.color }} />
-          <span className="absolute left-16 top-10 eyebrow text-ink-3">{R.title.toLowerCase()} sign in…</span>
+          <span className="absolute left-16 top-10 text-sm font-semibold text-ink-3">{R.title} sign-in</span>
         </motion.div>
 
         {/* cover, hinged on the spine */}
@@ -384,33 +380,19 @@ function Book({
             {...faceFade}
             className="absolute inset-0 flex flex-col justify-between overflow-hidden rounded-r-3xl rounded-l-lg border border-ink/15 p-7 text-primary-foreground [outline:1px_solid_transparent]"
             style={{
-              background: `linear-gradient(150deg, ${R.color}, color-mix(in oklab, ${R.color} 55%, #1f1a14))`,
+              background: R.color,
               backfaceVisibility: "hidden",
             }}
           >
             <span aria-hidden className="absolute inset-y-0 left-0 w-4 bg-ink/30" />
             <span aria-hidden className="absolute inset-y-0 left-4 w-px bg-white/20" />
-            {/* light sweep across the cover as it turns */}
-            <motion.span
-              aria-hidden
-              className="pointer-events-none absolute inset-0"
-              style={{ background: "linear-gradient(100deg, transparent 30%, rgb(255 255 255 / .22) 50%, transparent 70%)" }}
-              initial={{ x: "-120%" }}
-              animate={{ x: opening ? "120%" : "-120%" }}
-              transition={{ duration: 0.45 }}
-            />
-            <span className="pl-4 eyebrow text-marker">sign in as</span>
             <span className="pl-4">
-              <R.Icon
-                size={52}
-                weight="duotone"
-                className="mb-3 transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110"
-              />
-              <span className="block font-display text-4xl font-semibold">{R.title}</span>
-              <span className="mt-1 block text-sm text-primary-foreground/80">{R.note}</span>
+              <R.Icon size={44} weight="regular" aria-hidden className="mb-4" />
+              <span className="block text-4xl font-bold">{R.title}</span>
+              <span className="mt-1.5 block text-[0.9375rem] text-primary-foreground/85">{R.note}</span>
             </span>
-            <span className="flex items-center gap-2 pl-4 text-sm font-semibold">
-              Open <ArrowRight weight="bold" className="transition-transform group-hover:translate-x-1" />
+            <span className="pl-4 text-sm font-semibold underline decoration-primary-foreground/40 underline-offset-4 group-hover:decoration-primary-foreground">
+              Sign in as a {R.title.toLowerCase()}
             </span>
           </motion.span>
           {/* inside of the cover (seen once it swings open) */}

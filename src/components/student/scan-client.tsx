@@ -7,8 +7,9 @@
 import { Camera, CheckCircle, CircleNotch, Exam, Hourglass, LockSimple, Notebook, WarningCircle } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
+import { pulse } from "@/lib/appearance";
 import { haptic } from "@/lib/device";
 import { cn } from "@/lib/utils";
 import { CameraCapture } from "./camera-capture";
@@ -70,6 +71,13 @@ export function ScanClient({
   // attendance just marked: a confirming buzz (phones allow it because the student tapped to get here)
   useEffect(() => haptic("success"), []);
 
+  // ...and a green halo in the backdrop round the "you're in" card, once it has sprung into place.
+  const inCard = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const t = window.setTimeout(() => pulse(inCard.current, "checkin"), 450);
+    return () => window.clearTimeout(t);
+  }, []);
+
   async function upload(kind: Kind, blob: Blob) {
     setCamera(null);
     setSheets((s) => ({ ...s, [kind]: { status: "PROCESSING", mark: null, reason: null } }));
@@ -108,17 +116,18 @@ export function ScanClient({
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-4 pb-10 pt-24">
       <motion.section
+        ref={inCard}
         initial={{ scale: 0.85, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ type: "spring", stiffness: 220, damping: 14 }}
         className="relative rounded-3xl border border-ink/15 bg-moss p-6 text-primary-foreground shadow-card"
       >
         <CheckCircle size={44} weight="fill" className="text-marker" />
-        <p className="mt-2 eyebrow leading-none text-marker">you&apos;re in, {studentName}</p>
-        <h1 className="mt-1 font-display text-4xl font-semibold leading-tight">Lab {labNumber} attendance marked</h1>
+        <h1 className="mt-2 text-3xl leading-tight font-bold sm:text-4xl">You&apos;re marked present for Lab {labNumber}</h1>
+        <p className="mt-1 font-semibold text-primary-foreground">{studentName}</p>
         <p className="mt-1 text-sm text-primary-foreground/80">
           {subject}
-          {scannedAt && ` · ${new Date(scannedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}`}
+          {scannedAt && `, at ${new Date(scannedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}`}
         </p>
       </motion.section>
 
@@ -210,8 +219,12 @@ export function ScanClient({
 
       <AnimatePresence>
         {done && (
-          <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-8 text-center eyebrow text-moss">
-            all done. you can put your phone away ✓
+          <motion.p
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mt-8 text-center text-lg font-semibold text-moss"
+          >
+            Both sheets are in. You can put your phone away.
           </motion.p>
         )}
       </AnimatePresence>

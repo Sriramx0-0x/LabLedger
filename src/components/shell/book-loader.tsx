@@ -18,7 +18,7 @@ export function Book({ phase, size = 1, className }: { phase: BookPhase; size?: 
   const H = 124 * size;
 
   return (
-    <div className={cn("relative", className)} style={{ perspective: 1400 * size, width: W * 2, height: H }}>
+    <div className={cn("book-paper relative", className)} style={{ perspective: 1400 * size, width: W * 2, height: H }}>
       <motion.div
         className="absolute left-1/2 top-0"
         style={{ width: W, height: H, transformStyle: "preserve-3d" }}

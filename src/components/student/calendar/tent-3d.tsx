@@ -26,6 +26,7 @@ import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { canvasTexture, printNode, uvRect } from "@/components/three/dom-texture";
 import { cubicBezier, Tweens } from "@/components/three/ease";
+import { useFrameWatchdog } from "@/components/three/use-3d";
 import { addMonths, monthGrid, monthOf } from "./dates";
 import type { TentProps } from "./desk-calendar";
 import { type DayInfo, MonthPage } from "./month-page";
@@ -148,6 +149,8 @@ export function Tent3D(props: TentProps) {
   const [facingBack, setFacingBack] = useState(false);
   useEffect(() => onFacing?.(facingBack), [facingBack, onFacing]);
 
+  const onScreen = useOnScreen(box);
+  useFrameWatchdog(onScreen && ready);
   const canvasW = Math.min(window.innerWidth, size.w * 1.6);
   const canvasH = size.h * (1 + ABOVE + BELOW);
 
@@ -165,7 +168,9 @@ export function Tent3D(props: TentProps) {
               transform: "translateX(-50%)",
               pointerEvents: "none",
             }}
-            dpr={[1, 2]}
+            // drawn only while on screen (it used to render every frame even when scrolled away)
+            frameloop={onScreen ? "always" : "never"}
+            dpr={[1, 1.5]}
             shadows="variance"
             flat
             gl={{ antialias: true, alpha: true }}
@@ -920,4 +925,17 @@ function boardMaterials(w: number, h: number) {
   const front = [edge, edge, edge, edge, f, f];
   const back = [edge, edge, edge, edge, b, b];
   return { front, back, all: [edge, f, b] };
+}
+
+/** True while the element is in (or within 160px of) the viewport. */
+function useOnScreen(ref: { current: Element | null }) {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setOn(!!e?.isIntersecting), { rootMargin: "160px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref]);
+  return on;
 }

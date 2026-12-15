@@ -26,6 +26,16 @@ export const MarkText = z
   .regex(/^\d{1,3}$/, "Marks are whole numbers")
   .transform(Number);
 
+/** The code mark can be fractional (4 of 6 tests passed = 3.3): up to 3 digits and one decimal place, nothing else. */
+export const CodeMarkText = z
+  .string()
+  .trim()
+  .regex(/^\d{1,3}(\.\d)?$/, "Use a number like 4 or 3.5")
+  .transform(Number);
+
+/** The parser for a given mark field. */
+export const markTextFor = (field: string) => (field === "codeMark" ? CodeMarkText : MarkText);
+
 /** An optional mark from a form field: "" means "no mark". */
 export const OptionalMark = z.union([z.literal(""), MarkText]).transform((v) => (v === "" ? null : v));
 

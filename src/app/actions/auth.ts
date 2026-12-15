@@ -1,5 +1,6 @@
 "use server";
 import bcrypt from "bcryptjs";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -56,10 +57,14 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   }
 
   await createSession({ userId: user.id, role: user.role, name: user.name }, user.sessionVersion);
+  // Re-render from the root so this person's theme and backdrop apply at once (the root
+  // layout otherwise survives client navigation with the previous person's look).
+  revalidatePath("/", "layout");
   redirect(safeLocalPath(next, user.role === "STUDENT" ? "/student" : "/teacher"));
 }
 
 export async function logout() {
   await destroySession();
+  revalidatePath("/", "layout"); // a shared lab PC must not keep the last student's look
   redirect("/login");
 }

@@ -12,7 +12,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const initial = as === "student" ? "STUDENT" : as === "teacher" ? "TEACHER" : next?.startsWith("/scan") ? "STUDENT" : null;
 
   return (
-    <main className="relative mx-auto flex min-h-dvh w-full max-w-5xl flex-col items-center justify-center px-4 py-24">
+    <main className="relative mx-auto flex min-h-dvh w-full max-w-5xl flex-col items-center justify-center px-4 py-20">
       <LoginFlow next={next} initialRole={initial} scanning={Boolean(next?.startsWith("/scan"))} />
     </main>
   );

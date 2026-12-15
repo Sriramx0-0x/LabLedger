@@ -13,11 +13,10 @@ import { Id } from "@/lib/validation";
 export const metadata: Metadata = { title: "Lab check-in" };
 export const dynamic = "force-dynamic";
 
-function Notice({ eyebrow, title, body }: { eyebrow: string; title: string; body: string }) {
+function Notice({ title, body }: { title: string; body: string }) {
   return (
     <main className="relative mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center px-5 text-center">
-      <p className="eyebrow text-pen">{eyebrow}</p>
-      <h1 className="mt-1 font-display text-4xl font-semibold leading-tight">{title}</h1>
+      <h1 className="text-3xl leading-tight font-bold sm:text-4xl">{title}</h1>
       <p className="mt-3 text-ink-2">{body}</p>
       <Link href="/student" className={`${buttonVariants({ variant: "outline", size: "lg" })} mt-8`}>
         Go to my marks
@@ -40,13 +39,10 @@ export default async function ScanPage({
 
   if (ctx.error === "auth") redirect(`/login?next=${encodeURIComponent(`/scan/${id}${t ? `?t=${t}` : ""}`)}`);
   if (ctx.error === "missing")
-    return (
-      <Notice eyebrow="hmm" title="This lab doesn't exist" body="The QR may be from an old lab. Scan the one on your teacher's screen." />
-    );
+    return <Notice title="This lab doesn't exist" body="The QR may be from an old lab. Scan the one on your teacher's screen." />;
   if (ctx.error === "batch")
     return (
       <Notice
-        eyebrow="wrong room?"
         title="This QR is for another batch"
         body={`It's for ${STREAM_LABEL[ctx.lab.batch.section.stream]} ${ctx.lab.batch.section.name}, batch ${ctx.lab.batch.number}. Check you're in the right lab.`}
       />
@@ -58,7 +54,6 @@ export default async function ScanPage({
   if (!isLive(lab))
     return (
       <Notice
-        eyebrow="closed"
         title={`Lab ${lab.labNumber} isn't open`}
         body="Your teacher has ended this lab, so new check-ins and sheets can't be accepted."
       />
@@ -71,7 +66,6 @@ export default async function ScanPage({
     if (check === "expired")
       return (
         <Notice
-          eyebrow="code changed"
           title="That code has expired"
           body="The code on your teacher's screen changes every minute. Scan it again now. You're signed in, so it takes a second."
         />
@@ -80,16 +74,10 @@ export default async function ScanPage({
     // and this keeps it that way (and stops a script hammering the page).
     const bad = check === "invalid";
     if (bad && !hit(`qr-bad:${student.id}`, RULES.qrBadToken).ok)
-      return (
-        <Notice eyebrow="slow down" title="Too many wrong codes" body="Wait a few minutes, then scan the code on your teacher's screen." />
-      );
+      return <Notice title="Too many wrong codes" body="Wait a few minutes, then scan the code on your teacher's screen." />;
     if (bad)
       return (
-        <Notice
-          eyebrow="hmm"
-          title="That QR code isn't for this lab"
-          body="It may be from an earlier lab. Scan the code on your teacher's screen."
-        />
+        <Notice title="That QR code isn't for this lab" body="It may be from an earlier lab. Scan the code on your teacher's screen." />
       );
     // Check-in as the student role: RLS only lets them write their own entry, in their batch's lab.
     await asStudent(ctx.auth.userId, (tx) =>

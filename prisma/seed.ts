@@ -9,8 +9,11 @@ import { execSync } from "node:child_process";
  */
 
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { PrismaClient, type Stream } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { ProblemFile } from "../src/lib/problems";
 
 // The seed wipes and rebuilds data, so it runs as the OWNER (the app's own role can't).
 const db = new PrismaClient({ datasourceUrl: process.env.DATABASE_OWNER_URL ?? process.env.DATABASE_URL });
@@ -119,6 +122,9 @@ async function main() {
     db.labSlot.deleteMany(),
     db.markEdit.deleteMany(),
     db.sheet.deleteMany(),
+    db.codeSubmission.deleteMany(),
+    db.problemTest.deleteMany(),
+    db.labProblem.deleteMany(),
     db.labEntry.deleteMany(),
     db.labSession.deleteMany(),
     db.student.deleteMany(),
@@ -241,6 +247,63 @@ async function main() {
         { studentId: demo.id, date: "2026-12-03", text: "Ask about re-test for Lab 5" },
       ],
     });
+  }
+
+  // TEMPORARY demo: a published C program for BCS103 Lab 8 (the next lab), so Run/Submit can be tried.
+  const cLab = await db.subject.findUnique({ where: { code: "BCS103" } });
+  if (cLab) {
+    await db.labProblem.create({
+      data: {
+        subjectId: cLab.id,
+        labNumber: 8,
+        title: "Sum of digits",
+        statement:
+          "Read one whole number n from the input and print the sum of its digits.\n\nIf n is negative, ignore the minus sign: the digits of -305 add up to 8. Print only the number, followed by a new line.",
+        starterCode: '#include <stdio.h>\n\nint main(void) {\n    long n;\n    scanf("%ld", &n);\n\n    return 0;\n}\n',
+        timeLimitMs: 2000,
+        published: true,
+        tests: {
+          create: [
+            { position: 1, input: "1234", expected: "10", visible: true },
+            { position: 2, input: "-305", expected: "8", visible: true },
+            { position: 3, input: "0", expected: "0" },
+            { position: 4, input: "7", expected: "7" },
+            { position: 5, input: "99999", expected: "45" },
+            { position: 6, input: "-1000000", expected: "1" },
+            { position: 7, input: "2147483647", expected: "46" },
+          ],
+        },
+      },
+    });
+
+    // Example problems for Labs 1-6 (loops, bubble sort, binary search, strstr), from the same
+    // file a teacher could import. Checked by the shared zod shape, like a real import.
+    const file = ProblemFile.parse(JSON.parse(readFileSync(path.join(__dirname, "../docs/examples/bcs103-c-problems.json"), "utf8")));
+    for (const p of file.problems) {
+      await db.labProblem.create({
+        data: {
+          subjectId: cLab.id,
+          labNumber: p.labNumber,
+          title: p.title,
+          statement: p.statement,
+          starterCode: p.starterCode,
+          timeLimitMs: p.timeLimitMs,
+          formatCredit: p.formatCredit,
+          partialCredit: p.partialCredit,
+          warningPenalty: p.warningPenalty,
+          published: p.published,
+          tests: {
+            create: p.tests.map((t, i) => ({
+              position: i + 1,
+              input: t.input,
+              expected: t.expected,
+              visible: t.visible,
+              weight: t.weight,
+            })),
+          },
+        },
+      });
+    }
   }
 
   const counts = await Promise.all([db.student.count(), db.labEntry.count()]);

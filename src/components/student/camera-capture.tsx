@@ -120,7 +120,7 @@ export function CameraCapture({ title, onCapture, onClose }: { title: string; on
         {flash && <div className="absolute inset-0 bg-white" />}
         {error && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 p-8 text-center">
-            <p className="eyebrow text-marker">camera unavailable</p>
+            <p className="text-lg font-bold text-marker">The camera isn&apos;t available</p>
             <p className="max-w-xs text-paper-light/85">{error}</p>
             <Button variant="secondary" onClick={() => void start()}>
               Try again

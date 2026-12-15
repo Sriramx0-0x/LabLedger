@@ -37,16 +37,15 @@ export function ReviewDialog({ queue, maxMark, onClose }: { queue: QueueItem[]; 
     <Dialog open onOpenChange={(o) => !o && (router.refresh(), onClose())}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-4xl" data-lenis-prevent>
         <DialogHeader>
-          <p className="flex items-center justify-between pr-10 text-xs font-bold uppercase tracking-wider text-ink-3">
+          <p className="flex items-center justify-between pr-10 text-sm text-ink-2">
             <span>Check a mark</span>
             <span>
               {Math.min(i + 1, queue.length)} of {queue.length}
-              {done > 0 && ` · ${done} done`}
+              {done > 0 && `, ${done} done`}
             </span>
           </p>
           <DialogTitle>
-            {item?.name} · <span className="text-pen">Lab {item?.labNumber}</span>{" "}
-            <span className="text-ink-3">{item?.kind === "RECORD" ? "record" : "test"}</span>
+            {item?.name}, Lab {item?.labNumber} <span className="text-ink-3">{item?.kind === "RECORD" ? "record" : "test paper"}</span>
           </DialogTitle>
           <DialogDescription className="font-mono">{item?.usn}</DialogDescription>
         </DialogHeader>
@@ -147,14 +146,14 @@ function ReviewBody({ item, maxMark, onDone }: { item: QueueItem; maxMark: numbe
       {/* why, what was read, decide */}
       <div className="flex flex-col gap-4">
         <section className="rounded-xl bg-marker/35 p-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-ink-2">Why it needs you</h3>
+          <h3 className="text-sm font-semibold text-ink">Why it needs you</h3>
           <ul className="mt-1.5 space-y-1 text-sm">
             {item.reasons.length ? item.reasons.map((r) => <li key={r}>• {r}</li>) : <li>• Flagged for a manual check.</li>}
           </ul>
         </section>
         {item.seen.length > 0 && (
           <section>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-ink-2">What the readers saw</h3>
+            <h3 className="text-sm font-semibold text-ink">What the readers saw</h3>
             <ul className="mt-1.5 space-y-1 font-mono text-xs text-ink-2">
               {item.seen.map((s) => (
                 <li key={s.reader + s.text}>
@@ -216,7 +215,9 @@ function ReviewBody({ item, maxMark, onDone }: { item: QueueItem; maxMark: numbe
             </Button>
           </div>
         )}
-        <p className="text-[11px] text-ink-3">Keys: 0–{maxMark} pick · Enter save · R retake. Every decision is logged.</p>
+        <p className="text-[11px] text-ink-3">
+          Keyboard: 0 to {maxMark} picks a mark, Enter saves, R asks for a retake. Every decision is logged.
+        </p>
       </div>
     </motion.div>
   );

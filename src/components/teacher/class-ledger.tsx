@@ -1,92 +1,107 @@
 "use client";
 /**
- * The ledger: one row per student, one heat cell per lab.
- * Red → yellow → green by score; ⚠ for consistently ≤ 2/5, ★ for all fives.
- * Sort by USN, name, average, attendance or trend. Click any cell to edit.
+ * The ledger, written for teachers who don't live in spreadsheets:
+ *   - one row per student: name, USN and plain-word status pills under it
+ *   - every lab mark on a soft colour band; "Absent" in words, never "ab"
+ *   - search, and sort buttons that say what they do
+ *   - a sidebar of who needs attention (marks, attendance)
+ *   - click a name (or the row) for that student's graph; click a mark to edit it
+ *   - "Larger text" for anyone who wants it (remembered on this device)
  */
-import { ArrowDown, ArrowUp, Eye, LockSimple, MagnifyingGlass, Star, TrendDown, TrendUp, Warning } from "@phosphor-icons/react";
+import { ArrowRight, Eye, LockSimple, MagnifyingGlass, TextAa } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "framer-motion";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { LedgerCell, LedgerRow } from "@/lib/batch";
 import { fmt, TIER_COLOR, tierFor } from "@/lib/marks";
 import { cn } from "@/lib/utils";
+import { AttentionPanels } from "./attention-panels";
 import { EntryDialog } from "./entry-dialog";
 import { LabDialog, type LabInfo } from "./lab-dialog";
+import { flagsFor, StatusPills } from "./ledger-flags";
 import { type QueueItem, ReviewDialog } from "./review-dialog";
+import { type ClassAvg, StudentSheet } from "./student-sheet";
 
-type SortKey = "usn" | "name" | "average" | "attendance" | "trend";
-type Filter = "all" | "review" | "hazard" | "star" | "slipping";
-
-const FILTERS: { key: Filter; label: string }[] = [
-  { key: "all", label: "Everyone" },
-  { key: "hazard", label: "⚠ Need attention" },
-  { key: "star", label: "★ All fives" },
-  { key: "slipping", label: "↘ Slipping" },
-  { key: "review", label: "👁 Needs your check" },
+type Order = "roll" | "marks" | "attendance";
+const ORDERS: { key: Order; label: string }[] = [
+  { key: "roll", label: "By roll number" },
+  { key: "marks", label: "Lowest marks first" },
+  { key: "attendance", label: "Lowest attendance first" },
 ];
+const LARGE_KEY = "ll-ledger-large";
 
 export function ClassLedger({
   rows,
   labs,
   maxMark,
+  subject,
   canUnlock = false,
 }: {
   rows: LedgerRow[];
   labs: LabInfo[];
   maxMark: number;
+  subject: string;
   canUnlock?: boolean;
 }) {
   const [labOpen, setLabOpen] = useState<LabInfo | null>(null);
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "usn", dir: 1 });
-  const [filter, setFilter] = useState<Filter>("all");
+  const [order, setOrder] = useState<Order>("roll");
   const [q, setQ] = useState("");
+  const [large, setLarge] = useState(false);
   const [reviewing, setReviewing] = useState<QueueItem[] | null>(null);
-  const queue = useMemo(() => buildQueue(rows, labs), [rows, labs]);
   const [editing, setEditing] = useState<{ row: LedgerRow; lab: LabInfo; cell?: LedgerCell } | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const queue = useMemo(() => buildQueue(rows, labs), [rows, labs]);
+
+  useEffect(() => {
+    try {
+      setLarge(localStorage.getItem(LARGE_KEY) === "1");
+    } catch {
+      /* storage blocked: normal size */
+    }
+  }, []);
+  const toggleLarge = () =>
+    setLarge((v) => {
+      try {
+        localStorage.setItem(LARGE_KEY, v ? "0" : "1");
+      } catch {
+        /* not remembered, still applied */
+      }
+      return !v;
+    });
+
+  // Class average per lab: the mean score of the students who were there.
+  const classAvg: ClassAvg = useMemo(
+    () =>
+      labs.map((l) => {
+        const vals = rows.map((r) => r.cells[l.labNumber]).filter((c) => c?.present && c.score != null) as (LedgerCell & {
+          score: number;
+        })[];
+        return { labNumber: l.labNumber, live: l.live, avg: vals.length ? vals.reduce((a, c) => a + c.score, 0) / vals.length : null };
+      }),
+    [rows, labs],
+  );
 
   const view = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    const list = rows.filter((r) => {
-      if (needle && !r.usn.toLowerCase().includes(needle) && !r.name.toLowerCase().includes(needle)) return false;
-      if (filter === "hazard") return r.summary.hazard;
-      if (filter === "star") return r.summary.star;
-      if (filter === "slipping") return (r.summary.trend ?? 0) <= -0.75;
-      if (filter === "review") return needsCheck(r);
-      return true;
-    });
-    const val = (r: LedgerRow): string | number => {
-      switch (sort.key) {
-        case "usn":
-          return r.usn;
-        case "name":
-          return r.name;
-        case "average":
-          return r.summary.average ?? -1;
-        case "attendance":
-          return r.summary.attendance.pct;
-        case "trend":
-          return r.summary.trend ?? 0;
-      }
-    };
-    return [...list].sort((a, b) => {
-      const x = val(a);
-      const y = val(b);
-      return (typeof x === "string" ? x.localeCompare(String(y)) : x - (y as number)) * sort.dir;
-    });
-  }, [rows, sort, filter, q]);
+    const list = rows.filter((r) => !needle || r.usn.toLowerCase().includes(needle) || r.name.toLowerCase().includes(needle));
+    if (order === "marks") return [...list].sort((a, b) => (a.summary.average ?? Infinity) - (b.summary.average ?? Infinity));
+    if (order === "attendance")
+      return [...list].sort(
+        (a, b) => a.summary.attendance.pct - b.summary.attendance.pct || (a.summary.average ?? 0) - (b.summary.average ?? 0),
+      );
+    return list; // the server already sends them in USN order
+  }, [rows, order, q]);
 
-  const toggle = (key: SortKey) =>
-    setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: key === "usn" || key === "name" ? 1 : -1 }));
+  const openRow = openId ? (rows.find((r) => r.id === openId) ?? null) : null;
 
   return (
-    <section aria-label="Class ledger" className="relative">
+    <section aria-label="Class ledger" className={cn("relative", large ? "text-[19.5px]" : "text-[17px]")}>
       <AnimatePresence>
         {queue.length > 0 && (
           <motion.div
             initial={{ opacity: 0, y: -10, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10 }}
-            className="mb-5 flex flex-col gap-3 rounded-2xl border border-ink/15 bg-marker px-5 py-4 shadow-card sm:flex-row sm:items-center sm:justify-between"
+            className="mb-5 flex flex-col gap-3 rounded-2xl border border-ink/15 bg-marker px-5 py-4 text-[#1c1914] shadow-card sm:flex-row sm:items-center sm:justify-between"
             role="status"
           >
             <p className="flex items-center gap-3">
@@ -95,7 +110,7 @@ export function ClassLedger({
                 <span className="block font-display text-xl font-semibold leading-tight">
                   {queue.length} {queue.length === 1 ? "mark needs" : "marks need"} your check
                 </span>
-                <span className="text-sm text-ink-2">
+                <span className="text-sm opacity-80">
                   The readers weren&apos;t certain, so these marks aren&apos;t saved until you decide.
                 </span>
               </span>
@@ -103,164 +118,206 @@ export function ClassLedger({
             <button
               type="button"
               onClick={() => setReviewing(queue)}
-              className="h-11 shrink-0 cursor-pointer rounded-xl border border-ink/15 bg-ink px-5 font-semibold text-paper-light shadow-card transition-transform hover:-translate-y-0.5"
+              className="h-11 shrink-0 cursor-pointer rounded-xl bg-[#1c1914] px-5 font-semibold text-[#fcfbf8] shadow-card transition-transform hover:-translate-y-0.5"
             >
               Review now
             </button>
           </motion.div>
         )}
       </AnimatePresence>
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div role="group" aria-label="Filter students" className="flex flex-wrap gap-2">
-          {FILTERS.map((f) => (
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 rounded-2xl border border-ink/12 bg-paper-light p-4 shadow-card sm:p-5">
+          <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+            <div>
+              <h2 className="font-display text-[1.35em] font-semibold">Marks for every lab</h2>
+              <p className="text-[0.875em] text-ink-2">
+                Marks out of {maxMark}. Click a name to see that student&apos;s graph, or a mark to change it.
+              </p>
+            </div>
             <button
-              key={f.key}
               type="button"
-              aria-pressed={filter === f.key}
-              onClick={() => setFilter(f.key)}
+              aria-pressed={large}
+              onClick={toggleLarge}
               className={cn(
-                "relative cursor-pointer rounded-full border border-ink/15 px-3.5 py-1.5 text-sm font-semibold transition-all duration-200 ease-[var(--ease-spring)] hover:-translate-y-0.5",
-                filter === f.key ? "bg-ink text-paper-light" : "bg-paper-light",
+                "inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 self-start rounded-lg border px-3 text-[0.875em] font-medium xl:self-auto",
+                large ? "border-pen bg-pen/10 text-ink" : "border-ink/15 text-ink-2 hover:text-ink",
               )}
             >
-              {f.label}
+              <TextAa weight="bold" size={18} /> Larger text
             </button>
-          ))}
-        </div>
-        <label className="relative flex items-center" data-focus-zone>
-          <span className="sr-only">Search by USN or name</span>
-          <MagnifyingGlass className="pointer-events-none absolute left-3 text-ink-3" weight="bold" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="USN or name"
-            className="h-10 w-full rounded-full border border-ink/15 bg-paper-light pl-9 pr-4 text-sm outline-none transition-shadow focus-visible:shadow-card sm:w-64"
-          />
-        </label>
-      </div>
+          </div>
 
-      <div className="overflow-hidden rounded-2xl border border-ink/15 bg-paper-light shadow-card">
-        <div className="overflow-x-auto" data-lenis-prevent>
-          <table className="w-full min-w-[760px] border-collapse text-sm">
-            <thead className="bg-paper-deep">
-              <tr className="border-b border-ink/15 text-left">
-                <SortHead sort={sort} onToggle={toggle} k="usn" className="sticky left-0 z-10 bg-paper-deep py-2.5 pl-4 pr-2">
-                  USN
-                </SortHead>
-                <SortHead sort={sort} onToggle={toggle} k="name" className="py-2.5 pr-2">
-                  Name
-                </SortHead>
-                {labs.map((l) => (
-                  <th key={l.id} scope="col" className="px-1 py-2.5 text-center text-xs font-bold text-ink-2">
-                    <button
-                      type="button"
-                      onClick={() => setLabOpen(l)}
-                      aria-label={`Lab ${l.labNumber}${l.locked ? ", marks locked" : ""}: lock options`}
-                      className={cn(
-                        "inline-flex h-7 min-w-7 cursor-pointer items-center justify-center gap-0.5 rounded-md px-1 hover:bg-ink/10",
-                        l.live && "bg-redpen text-primary-foreground hover:bg-redpen",
-                      )}
-                    >
-                      L{l.labNumber}
-                      {l.locked && <LockSimple weight="bold" aria-hidden className="size-3" />}
-                    </button>
-                  </th>
+          <div className="mt-4 flex flex-col gap-3 md:flex-row md:items-end">
+            <label className="flex flex-col gap-1 text-[0.875em] font-medium" data-focus-zone>
+              Find a student
+              <span className="relative flex items-center">
+                <MagnifyingGlass className="pointer-events-none absolute left-3 text-ink-3" weight="bold" aria-hidden />
+                <input
+                  type="search"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Name or USN"
+                  autoComplete="off"
+                  className="h-11 w-full rounded-lg border border-ink/20 bg-paper pr-3 pl-9 text-[1em] font-normal outline-none focus-visible:border-pen md:w-64"
+                />
+              </span>
+            </label>
+            <div className="flex flex-col gap-1">
+              <span id="ledger-order" className="text-[0.875em] font-medium">
+                Order
+              </span>
+              <div role="group" aria-labelledby="ledger-order" className="flex flex-wrap gap-1.5">
+                {ORDERS.map((o) => (
+                  <button
+                    key={o.key}
+                    type="button"
+                    aria-pressed={order === o.key}
+                    onClick={() => setOrder(o.key)}
+                    className={cn(
+                      "h-11 cursor-pointer rounded-lg border px-3.5 text-[0.875em] font-medium transition-colors",
+                      order === o.key ? "border-ink bg-ink text-paper-light" : "border-ink/15 bg-paper-light hover:border-ink/40",
+                    )}
+                  >
+                    {o.label}
+                  </button>
                 ))}
-                <SortHead sort={sort} onToggle={toggle} k="average" className="px-2 py-2.5 text-center">
-                  Avg
-                </SortHead>
-                <SortHead sort={sort} onToggle={toggle} k="attendance" className="px-2 py-2.5 text-center">
-                  Att.
-                </SortHead>
-                <SortHead sort={sort} onToggle={toggle} k="trend" className="py-2.5 pl-2 pr-4 text-center">
-                  Trend
-                </SortHead>
-              </tr>
-            </thead>
-            <tbody>
-              <AnimatePresence initial={false}>
-                {view.map((r, i) => {
-                  const tier = tierFor(r.summary.average, maxMark);
+              </div>
+            </div>
+          </div>
+
+          <p className="mt-3 text-[0.875em] text-ink-3" aria-live="polite">
+            {q.trim() ? `${view.length} of ${rows.length} students match` : `All ${rows.length} students`}
+          </p>
+
+          <div className="mt-2 overflow-x-auto rounded-xl border border-rule" data-lenis-prevent>
+            <table className="w-full border-collapse text-[1em]">
+              <thead className="bg-paper-deep">
+                <tr className="text-left">
+                  <th scope="col" className="sticky left-0 z-10 bg-paper-deep py-2.5 pr-3 pl-4 text-[0.875em] font-medium text-ink-2">
+                    Student
+                  </th>
+                  {labs.map((l) => (
+                    <th key={l.id} scope="col" className="px-1 py-2 text-center text-[0.875em] font-medium text-ink-2">
+                      <button
+                        type="button"
+                        onClick={() => setLabOpen(l)}
+                        aria-label={`Lab ${l.labNumber}${l.live ? ", happening now" : ""}${l.locked ? ", marks locked" : ""}: lock options`}
+                        className={cn(
+                          "inline-flex h-8 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 hover:bg-ink/10",
+                          l.live && "bg-redpen text-primary-foreground hover:bg-redpen",
+                        )}
+                      >
+                        Lab {l.labNumber}
+                        {l.locked && <LockSimple weight="bold" aria-hidden className="size-3.5" />}
+                      </button>
+                    </th>
+                  ))}
+                  <th scope="col" className="px-3 py-2.5 text-center text-[0.875em] font-medium text-ink-2">
+                    Average
+                  </th>
+                  <th scope="col" className="py-2.5 pr-4 pl-3 text-center text-[0.875em] font-medium text-ink-2">
+                    Attendance
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {view.length === 0 && (
+                  <tr>
+                    <td colSpan={labs.length + 3} className="px-4 py-8 text-ink-2">
+                      No student matches “{q}”.
+                      <button
+                        type="button"
+                        onClick={() => setQ("")}
+                        className="ml-2 cursor-pointer rounded-md border border-ink/15 px-2.5 py-1 text-[0.875em] font-medium hover:border-ink/40"
+                      >
+                        Clear search
+                      </button>
+                    </td>
+                  </tr>
+                )}
+                {view.map((r) => {
+                  const flags = flagsFor(r, maxMark);
+                  const att = r.summary.attendance;
                   return (
-                    <motion.tr
+                    <tr
                       key={r.id}
-                      layout="position"
-                      initial={{ opacity: 0, x: -12 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: 12 }}
-                      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1], delay: Math.min(i, 20) * 0.015 }}
-                      className="group border-b border-rule last:border-0 hover:bg-accent/40"
+                      // the whole row opens the graph; marks are their own buttons (edit), so clicks on them don't bubble here
+                      onClick={(e) => {
+                        if (!(e.target as Element).closest("button")) setOpenId(r.id);
+                      }}
+                      className="group cursor-pointer border-t border-rule hover:bg-paper-deep/60"
                     >
-                      <td className="sticky left-0 z-10 bg-paper-light py-2 pl-4 pr-2 group-hover:bg-[color-mix(in_oklab,var(--accent)_40%,var(--paper-light))]">
-                        <span className="flex items-center gap-2">
-                          <span aria-hidden className="h-7 w-1.5 rounded-full" style={{ background: TIER_COLOR[tier] }} />
-                          <span className="font-mono text-[13px] tracking-wide">{r.usn}</span>
+                      <th
+                        scope="row"
+                        className="sticky left-0 z-10 min-w-[13.5em] bg-paper-light py-2.5 pr-3 pl-4 text-left font-normal group-hover:bg-[color-mix(in_oklab,var(--paper-deep)_60%,var(--paper-light))]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setOpenId(r.id)}
+                          aria-label={`Open marks graph for ${r.name}`}
+                          className="flex cursor-pointer items-center gap-1.5 text-left text-[1em] font-semibold group-hover:text-pen"
+                        >
+                          {r.name}
+                          <ArrowRight
+                            weight="bold"
+                            aria-hidden
+                            className="size-3.5 -translate-x-1 text-pen opacity-0 transition-[opacity,transform] duration-200 group-hover:translate-x-0 group-hover:opacity-100"
+                          />
+                        </button>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="font-mono text-[0.8125em] text-ink-3">{r.usn}</span>
+                          <StatusPills flags={flags} />
                         </span>
-                      </td>
-                      <td className="py-2 pr-2">
-                        <span className="flex items-center gap-1.5 font-medium">
-                          <span className={cn(needsCheck(r) && "rounded bg-marker/70 px-1 shadow-[0_0_0_2px_var(--marker)]")}>
-                            {r.name}
-                          </span>
-                          {needsCheck(r) && (
-                            <span className="shrink-0 rounded-full border border-ink/15 bg-marker px-1.5 text-[10px] font-bold uppercase tracking-wide">
-                              check
-                            </span>
-                          )}
-                          {r.summary.hazard && (
-                            <Warning
-                              weight="fill"
-                              className="shrink-0 text-redpen motion-safe:animate-[wobble_1.8s_ease-in-out_infinite]"
-                              aria-label="Consistently scoring 2/5 or below"
-                            />
-                          )}
-                          {r.summary.star && <Star weight="fill" className="shrink-0 text-amber" aria-label="Full marks in every lab" />}
-                        </span>
-                      </td>
+                      </th>
                       {labs.map((l) => {
                         const c = r.cells[l.labNumber];
                         return (
-                          <td key={l.id} className="px-1 py-1.5 text-center">
-                            <HeatCell
+                          <td key={l.id} className="px-[3px] py-[5px] text-center">
+                            <MarkCell
                               cell={c}
                               live={l.live}
                               maxMark={maxMark}
+                              label={`${r.name}, lab ${l.labNumber}`}
                               onClick={() =>
                                 c?.reviews.length
                                   ? setReviewing(c.reviews.map((it) => ({ ...it, name: r.name, usn: r.usn, labNumber: l.labNumber })))
                                   : setEditing({ row: r, lab: l, cell: c })
                               }
-                              label={`${r.name}, lab ${l.labNumber}`}
                             />
                           </td>
                         );
                       })}
-                      <td className="px-2 py-2 text-center">
-                        <span
-                          className="inline-flex min-w-12 justify-center rounded-md px-1.5 py-1 font-display text-base font-semibold"
-                          style={{ background: `color-mix(in oklab, ${TIER_COLOR[tier]} 30%, transparent)` }}
-                        >
-                          {fmt(r.summary.average)}
-                        </span>
+                      <td className="px-3 text-center font-semibold whitespace-nowrap tabular-nums" title={`Average out of ${maxMark}`}>
+                        {fmt(r.summary.average)} <small className="text-[0.8125em] font-normal text-ink-3">/ {maxMark}</small>
                       </td>
-                      <td className="px-2 py-2 text-center font-mono text-[13px]">
-                        <span className={cn(r.summary.attendance.pct < 75 && "font-bold text-redpen")}>{r.summary.attendance.pct}%</span>
+                      <td
+                        className={cn("pr-4 pl-3 text-center whitespace-nowrap tabular-nums", flags.lowAtt && "font-semibold text-redpen")}
+                        title={`Came to ${att.attended} of ${att.held} labs`}
+                      >
+                        {att.held ? `${att.pct}%` : "–"}
                       </td>
-                      <td className="py-2 pl-2 pr-4 text-center">
-                        <Trend value={r.summary.trend} />
-                      </td>
-                    </motion.tr>
+                    </tr>
                   );
                 })}
-              </AnimatePresence>
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
+          <Legend maxMark={maxMark} />
         </div>
-        {view.length === 0 && <p className="p-10 text-center eyebrow text-ink-3">Nobody matches that. Try another filter.</p>}
+
+        <AttentionPanels rows={rows} maxMark={maxMark} onOpen={setOpenId} />
       </div>
 
-      <Legend maxMark={maxMark} />
-
+      <StudentSheet
+        row={openRow}
+        order={view.length ? view : rows}
+        classAvg={classAvg}
+        maxMark={maxMark}
+        subject={subject}
+        onGo={setOpenId}
+        onClose={() => setOpenId(null)}
+      />
       {reviewing && <ReviewDialog queue={reviewing} maxMark={maxMark} onClose={() => setReviewing(null)} />}
       {labOpen && <LabDialog lab={labOpen} canUnlock={canUnlock} onClose={() => setLabOpen(null)} />}
       {editing && (
@@ -270,34 +327,9 @@ export function ClassLedger({
   );
 }
 
-function SortHead({
-  k,
-  sort,
-  onToggle,
-  children,
-  className,
-}: {
-  k: SortKey;
-  sort: { key: SortKey; dir: 1 | -1 };
-  onToggle: (k: SortKey) => void;
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <th scope="col" aria-sort={sort.key === k ? (sort.dir === 1 ? "ascending" : "descending") : "none"} className={className}>
-      <button
-        type="button"
-        onClick={() => onToggle(k)}
-        className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-xs font-bold uppercase tracking-wider text-ink-2 hover:bg-paper-deep hover:text-ink"
-      >
-        {children}
-        {sort.key === k && (sort.dir === 1 ? <ArrowUp weight="bold" /> : <ArrowDown weight="bold" />)}
-      </button>
-    </th>
-  );
-}
+const TIER_WORD = { poor: "needs help", low: "below average", avg: "average", good: "good", great: "excellent", none: "" } as const;
 
-function HeatCell({
+function MarkCell({
   cell,
   live,
   maxMark,
@@ -310,84 +342,85 @@ function HeatCell({
   onClick: () => void;
   label: string;
 }) {
-  const absent = !cell?.present;
+  const base =
+    "inline-grid h-[2.5em] min-w-[3.1em] cursor-pointer place-items-center rounded-[7px] px-1.5 tabular-nums transition-[box-shadow] hover:shadow-[0_0_0_2px_var(--pen-blue)]";
   if (cell?.reviews.length)
     return (
       <button
         type="button"
         onClick={onClick}
         aria-label={`${label}: ${cell.reviews.length} photo${cell.reviews.length > 1 ? "s" : ""} need your check. Review`}
-        className="relative inline-flex size-9 cursor-pointer items-center justify-center rounded-lg border border-ink/15 bg-marker font-display text-base font-bold transition-transform duration-150 ease-[var(--ease-spring)] hover:z-10 hover:scale-125"
+        className={cn(base, "relative bg-marker text-[0.8125em] font-semibold text-[#1c1914]")}
       >
-        <span aria-hidden className="absolute -inset-1 rounded-xl border border-marker motion-safe:animate-ping" />?
+        <span aria-hidden className="absolute -inset-0.5 rounded-[9px] border-2 border-marker motion-safe:animate-ping" />
+        Check
       </button>
     );
+  const absent = !cell?.present;
   if (live && absent)
     return (
       <button
         type="button"
         onClick={onClick}
         aria-label={`${label}: not scanned in yet. Edit`}
-        className="inline-flex size-9 cursor-pointer items-center justify-center rounded-lg border border-dashed border-pen text-sm text-pen motion-safe:animate-pulse"
+        className={cn(base, "border border-dashed border-pen text-[0.8125em] text-pen")}
       >
-        …
+        Not yet
+      </button>
+    );
+  if (absent)
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={`${label}: absent. Edit`}
+        className={cn(base, "bg-paper-deep text-[0.8125em] font-semibold text-redpen")}
+      >
+        Absent
       </button>
     );
   const score = cell?.score ?? null;
-  const color = TIER_COLOR[tierFor(score, maxMark)];
+  const tier = tierFor(score, maxMark);
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={`${label}: ${absent ? "absent" : `${fmt(score)} out of ${maxMark}`}. Edit`}
-      className={cn(
-        "inline-flex size-9 cursor-pointer items-center justify-center rounded-md border text-xs font-semibold tabular-nums transition-transform duration-150 ease-[var(--ease-spring)] hover:z-10 hover:scale-125",
-        absent ? "border-dashed border-ink/25 text-ink-3" : "border-transparent text-ink",
-      )}
-      style={absent ? undefined : { background: `color-mix(in oklab, ${color} 62%, var(--paper-light))` }}
+      aria-label={`${label}: ${score == null ? "not marked yet" : `${fmt(score)} out of ${maxMark}, ${TIER_WORD[tier]}`}. Edit`}
+      title={score == null ? undefined : `${fmt(score)} out of ${maxMark}, ${TIER_WORD[tier]}`}
+      className={cn(base, "font-medium")}
+      style={{ background: score == null ? "transparent" : `color-mix(in oklab, ${TIER_COLOR[tier]} 26%, var(--paper-light))` }}
     >
-      {absent ? "ab" : fmt(score)}
+      {score == null ? <span className="text-ink-3">–</span> : fmt(score)}
     </button>
   );
 }
 
-function Trend({ value }: { value: number | null }) {
-  if (value == null) return <span className="text-ink-3">—</span>;
-  if (Math.abs(value) < 0.25) return <span className="text-sm text-ink-3">steady</span>;
-  const up = value > 0;
-  const Icon = up ? TrendUp : TrendDown;
-  return (
-    <span className={cn("inline-flex items-center gap-1 font-mono text-xs font-semibold", up ? "text-moss" : "text-redpen")}>
-      <Icon weight="bold" size={16} /> {up ? "+" : ""}
-      {value.toFixed(1)}
-    </span>
-  );
-}
-
 function Legend({ maxMark }: { maxMark: number }) {
+  const bands = [
+    ["poor", "Needs help"],
+    ["low", "Below average"],
+    ["avg", "Average"],
+    ["good", "Good"],
+    ["great", "Excellent"],
+  ] as const;
   return (
-    <div className="mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-ink-2">
-      <span className="flex items-center gap-2">
-        0 <span className="h-2.5 w-40 rounded-full border border-ink/15" style={{ background: "var(--grad-performance)" }} /> {maxMark}
+    <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-[0.875em] text-ink-2">
+      {bands.map(([t, word]) => (
+        <span key={t} className="flex items-center gap-1.5">
+          <i
+            aria-hidden
+            className="size-3.5 rounded-[3px]"
+            style={{ background: `color-mix(in oklab, ${TIER_COLOR[t]} 26%, var(--paper-light))`, outline: `1px solid ${TIER_COLOR[t]}` }}
+          />
+          {word}
+        </span>
+      ))}
+      <span className="flex items-center gap-1.5">
+        <i aria-hidden className="h-3.5 w-7 rounded-[3px] bg-paper-deep" /> Absent
       </span>
-      <span className="flex items-center gap-1">
-        <Warning weight="fill" className="text-redpen" /> 2 of last 3 labs ≤ {(maxMark * 2) / 5}
-      </span>
-      <span className="flex items-center gap-1">
-        <Star weight="fill" className="text-amber" /> full marks every lab
-      </span>
-      <span className="flex items-center gap-1">
-        <span className="inline-flex size-5 items-center justify-center rounded border border-dashed border-ink-3 font-mono text-[9px]">
-          ab
-        </span>{" "}
-        absent
-      </span>
+      <span className="text-ink-3">Marks out of {maxMark}</span>
     </div>
   );
-}
-
-function needsCheck(r: LedgerRow) {
-  return Object.values(r.cells).some((c) => c.reviews.length > 0);
 }
 
 function buildQueue(rows: LedgerRow[], labs: { labNumber: number }[]): QueueItem[] {

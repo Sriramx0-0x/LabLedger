@@ -18,6 +18,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { canvasTexture, printNode, uvRect } from "@/components/three/dom-texture";
+import { useFrameWatchdog } from "@/components/three/use-3d";
 import { Back, COLLEGE, Front, H, type IdCardProps, W } from "./id-card-faces";
 import { LanyardSim } from "./lanyard-sim";
 
@@ -79,6 +80,9 @@ export function IdCard3D(props: IdCardProps) {
     return () => io.disconnect();
   }, []);
 
+  // too slow on this device? the page swaps in the flat card (see use-3d.ts)
+  useFrameWatchdog(awake && !!faces);
+
   const flip = (dir = 1) => {
     if (sim.current) setBack(sim.current.flip(dir));
   };
@@ -101,8 +105,10 @@ export function IdCard3D(props: IdCardProps) {
               height: STAGE_H,
               pointerEvents: "none",
             }}
-            frameloop={awake ? "always" : "never"}
-            dpr={[1, 1.75]}
+            // "demand": frames are drawn only when the Scene's pacer asks (see usePacer),
+            // and never while the card is off screen
+            frameloop={awake ? "demand" : "never"}
+            dpr={[1, 1.5]}
             shadows="variance"
             flat
             camera={{ fov: FOV, near: 1, far: 100, position: [0, 0, 20] }}
@@ -124,7 +130,7 @@ export function IdCard3D(props: IdCardProps) {
       </div>
 
       <figcaption className="mt-1 flex items-center gap-1.5 text-sm text-ink-3">
-        <ArrowsClockwise weight="bold" className="size-4" /> {back ? "tap to see the front" : "tap to flip · grab it and give it a swing"}
+        <ArrowsClockwise weight="bold" className="size-4" /> {back ? "Tap to see the front" : "Tap to flip it, or grab it and swing it"}
       </figcaption>
 
       <CardText {...props} />
@@ -185,7 +191,7 @@ function Scene({
   simRef: RefObject<LanyardSim | null>;
   onFlip: (back: boolean) => void;
 }) {
-  const { camera, size, gl, raycaster } = useThree();
+  const { camera, size, gl, raycaster, invalidate } = useThree();
   const card = useRef<THREE.Group>(null);
   const crimp = useRef<THREE.Group>(null);
   const strap = useRef<THREE.Mesh>(null);
@@ -312,8 +318,36 @@ function Scene({
     }),
     [],
   );
+  // Pacer: full frame rate while the card is moving or being touched; the idle
+  // breeze sway only needs 24 fps. This is the difference between redrawing the
+  // WebGL scene (with soft shadows) 60 times a second forever and ~24.
+  const busy = useRef(true);
+  useEffect(() => {
+    let raf = 0;
+    let last = 0;
+    const tick = (t: number) => {
+      if (busy.current || t - last >= 1000 / 24) {
+        last = t;
+        invalidate();
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [invalidate]);
+
   useFrame((_, dt) => {
     sim.update(dt);
+    {
+      const [vx, vy, vz] = sim.cardVelocity;
+      const tl = tilt.current;
+      busy.current =
+        sim.held ||
+        Math.abs(sim.spin - sim.spinTarget) > 0.002 ||
+        Math.abs(tl.tx) + Math.abs(tl.ty) > 0.001 ||
+        Math.abs(tl.x) + Math.abs(tl.y) > 0.002 ||
+        Math.hypot(vx, vy, vz) > 0.6; // faster than the breeze sway
+    }
     const g = card.current;
     const c = crimp.current;
     if (!g || !c) return;

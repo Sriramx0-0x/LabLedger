@@ -5,17 +5,16 @@ export function LabTable({ rows, maxMark }: { rows: (EntryLike & { live: boolean
   return (
     <section aria-labelledby="labs-h">
       <div className="mb-4 flex items-baseline gap-3">
-        <h2 id="labs-h" className="font-display text-3xl font-semibold">
-          Lab by lab
+        <h2 id="labs-h" className="text-2xl font-bold">
+          Every mark
         </h2>
-        <span className="h-px flex-1 bg-rule" />
-        <span className="text-sm text-ink-3">every mark, out of {maxMark}</span>
+        <span className="text-sm text-ink-2">out of {maxMark}</span>
       </div>
-      <div className="overflow-hidden rounded-2xl border border-ink/15 bg-paper-light shadow-card">
+      <div className="overflow-hidden rounded-lg border border-rule bg-paper-light">
         <div className="overflow-x-auto" data-lenis-prevent>
           <table className="w-full min-w-[560px] text-sm">
             <thead className="bg-paper-deep">
-              <tr className="border-b border-ink/15 text-left text-xs font-bold uppercase tracking-wider text-ink-2">
+              <tr className="border-b border-rule text-left text-sm font-semibold text-ink-2">
                 <th scope="col" className="py-3 pl-5">
                   Lab
                 </th>
@@ -33,7 +32,7 @@ export function LabTable({ rows, maxMark }: { rows: (EntryLike & { live: boolean
             <tbody>
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="p-10 text-center eyebrow text-ink-3">
+                  <td colSpan={7} className="p-10 text-center text-ink-2">
                     No labs yet. Scan the QR in your first lab.
                   </td>
                 </tr>

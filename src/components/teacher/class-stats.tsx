@@ -1,9 +1,10 @@
-"use client";
-import { Star, TrendDown, UsersThree, Warning } from "@phosphor-icons/react";
-import { motion } from "framer-motion";
 import type { LedgerRow } from "@/lib/batch";
-import { fmt, TIER_COLOR, tierFor } from "@/lib/marks";
+import { fmt } from "@/lib/marks";
 
+/**
+ * The class in five figures, one row: what a teacher checks before reading the table.
+ * Only "need help" is coloured, because it is the one that asks for action.
+ */
 export function ClassStats({ rows, maxMark }: { rows: LedgerRow[]; maxMark: number }) {
   const avgs = rows.map((r) => r.summary.average).filter((v): v is number => v != null);
   const classAvg = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
@@ -11,58 +12,34 @@ export function ClassStats({ rows, maxMark }: { rows: LedgerRow[]; maxMark: numb
   const hazards = rows.filter((r) => r.summary.hazard);
   const stars = rows.filter((r) => r.summary.star);
   const slipping = rows.filter((r) => (r.summary.trend ?? 0) <= -0.75);
+  const names = (list: LedgerRow[]) =>
+    list.length === 0
+      ? null
+      : list
+          .slice(0, 3)
+          .map((r) => r.name.split(" ")[0])
+          .join(", ") + (list.length > 3 ? ` and ${list.length - 3} more` : "");
 
   const stats = [
-    { label: "Class average", value: fmt(classAvg), unit: `/ ${maxMark}`, color: TIER_COLOR[tierFor(classAvg, maxMark)], Icon: UsersThree },
-    {
-      label: "Attendance",
-      value: `${att}`,
-      unit: "%",
-      color: att >= 85 ? "var(--tier-great)" : att >= 70 ? "var(--tier-avg)" : "var(--tier-poor)",
-      Icon: UsersThree,
-    },
-    { label: "Need attention", value: String(hazards.length), unit: "students", color: "var(--tier-poor)", Icon: Warning, names: hazards },
-    { label: "All fives", value: String(stars.length), unit: "students", color: "var(--marker)", Icon: Star, names: stars },
-    {
-      label: "Slipping lately",
-      value: String(slipping.length),
-      unit: "students",
-      color: "var(--tier-low)",
-      Icon: TrendDown,
-      names: slipping,
-    },
+    { label: "Class average", value: fmt(classAvg), unit: `out of ${maxMark}` },
+    { label: "Attendance", value: `${att}%` },
+    { label: "Need help with marks", value: String(hazards.length), who: names(hazards), alert: hazards.length > 0 },
+    { label: `${maxMark} in every lab`, value: String(stars.length), who: names(stars) },
+    { label: "Dropped lately", value: String(slipping.length), who: names(slipping) },
   ];
 
   return (
-    <div className="mb-8 grid grid-cols-2 gap-4 md:grid-cols-5">
-      {stats.map((s, i) => (
-        <motion.div
-          key={s.label}
-          initial={{ opacity: 0, y: 16, scale: 0.94 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ type: "spring", stiffness: 280, damping: 22, delay: 0.25 + i * 0.06 }}
-          whileHover={{ y: -3 }}
-          className="group relative overflow-hidden rounded-2xl border border-ink/15 bg-paper-light p-4 shadow-card"
-          tabIndex={0}
-        >
-          <span aria-hidden className="absolute inset-x-0 top-0 h-1.5" style={{ background: s.color }} />
-          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink-3">
-            <s.Icon weight="bold" /> {s.label}
-          </p>
-          <p className="mt-2 font-display text-4xl font-semibold leading-none">
-            {s.value} <span className="font-sans text-sm font-medium text-ink-3">{s.unit}</span>
-          </p>
-          {s.names && s.names.length > 0 && (
-            <p className="mt-2 line-clamp-2 text-sm leading-tight text-ink-2">
-              {s.names
-                .slice(0, 3)
-                .map((r) => r.name.split(" ")[0])
-                .join(", ")}
-              {s.names.length > 3 ? ` +${s.names.length - 3}` : ""}
-            </p>
-          )}
-        </motion.div>
+    <dl className="mb-8 grid grid-cols-2 overflow-hidden rounded-lg border border-rule bg-paper-light sm:grid-cols-3 lg:grid-cols-5">
+      {stats.map((s) => (
+        <div key={s.label} className="border-rule px-5 py-4 not-last:border-b sm:not-last:border-r lg:border-b-0">
+          <dt className="text-sm text-ink-2">{s.label}</dt>
+          <dd className="mt-1">
+            <span className={`text-3xl font-bold tabular-nums ${s.alert ? "text-redpen" : "text-ink"}`}>{s.value}</span>
+            {s.unit && <span className="ml-1.5 text-sm text-ink-3">{s.unit}</span>}
+            {s.who && <span className="mt-1 block text-sm leading-snug text-ink-2">{s.who}</span>}
+          </dd>
+        </div>
       ))}
-    </div>
+    </dl>
   );
 }

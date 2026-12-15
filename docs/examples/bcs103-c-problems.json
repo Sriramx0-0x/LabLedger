@@ -1,0 +1,311 @@
+{
+  "subject": "BCS103",
+  "problems": [
+    {
+      "labNumber": 1,
+      "title": "Multiplication table (for loop)",
+      "statement": "Read one whole number n and print its multiplication table from 1 to 10, one line each, in exactly this form:\n\n5 x 1 = 5\n5 x 2 = 10\n...\n5 x 10 = 50\n\nUse a for loop. n can be zero or negative.",
+      "starterCode": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    scanf(\"%d\", &n);\n\n    // print the table with a for loop\n\n    return 0;\n}\n",
+      "timeLimitMs": 2000,
+      "published": true,
+      "tests": [
+        {
+          "input": "5",
+          "expected": "5 x 1 = 5\n5 x 2 = 10\n5 x 3 = 15\n5 x 4 = 20\n5 x 5 = 25\n5 x 6 = 30\n5 x 7 = 35\n5 x 8 = 40\n5 x 9 = 45\n5 x 10 = 50",
+          "visible": true,
+          "weight": 1
+        },
+        {
+          "input": "12",
+          "expected": "12 x 1 = 12\n12 x 2 = 24\n12 x 3 = 36\n12 x 4 = 48\n12 x 5 = 60\n12 x 6 = 72\n12 x 7 = 84\n12 x 8 = 96\n12 x 9 = 108\n12 x 10 = 120",
+          "visible": true,
+          "weight": 1
+        },
+        {
+          "input": "1",
+          "expected": "1 x 1 = 1\n1 x 2 = 2\n1 x 3 = 3\n1 x 4 = 4\n1 x 5 = 5\n1 x 6 = 6\n1 x 7 = 7\n1 x 8 = 8\n1 x 9 = 9\n1 x 10 = 10",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "9",
+          "expected": "9 x 1 = 9\n9 x 2 = 18\n9 x 3 = 27\n9 x 4 = 36\n9 x 5 = 45\n9 x 6 = 54\n9 x 7 = 63\n9 x 8 = 72\n9 x 9 = 81\n9 x 10 = 90",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "0",
+          "expected": "0 x 1 = 0\n0 x 2 = 0\n0 x 3 = 0\n0 x 4 = 0\n0 x 5 = 0\n0 x 6 = 0\n0 x 7 = 0\n0 x 8 = 0\n0 x 9 = 0\n0 x 10 = 0",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "-3",
+          "expected": "-3 x 1 = -3\n-3 x 2 = -6\n-3 x 3 = -9\n-3 x 4 = -12\n-3 x 5 = -15\n-3 x 6 = -18\n-3 x 7 = -21\n-3 x 8 = -24\n-3 x 9 = -27\n-3 x 10 = -30",
+          "visible": false,
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "labNumber": 2,
+      "title": "Reverse a number (while loop)",
+      "statement": "Read one whole number n (0 or more) and print its digits in reverse order, as a number.\n\n1234 becomes 4321. Zeros at the end of n disappear when reversed: 1200 becomes 21.\n\nUse a while loop: take the last digit with n % 10, then drop it with n / 10, until n is 0.",
+      "starterCode": "#include <stdio.h>\n\nint main(void) {\n    long n, rev = 0;\n    scanf(\"%ld\", &n);\n\n    // reverse the digits with a while loop\n\n    printf(\"%ld\\n\", rev);\n    return 0;\n}\n",
+      "timeLimitMs": 2000,
+      "published": true,
+      "tests": [
+        {
+          "input": "1234",
+          "expected": "4321",
+          "visible": true,
+          "weight": 1
+        },
+        {
+          "input": "1200",
+          "expected": "21",
+          "visible": true,
+          "weight": 1
+        },
+        {
+          "input": "7",
+          "expected": "7",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "98765",
+          "expected": "56789",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "1000000",
+          "expected": "1",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "0",
+          "expected": "0",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "120034",
+          "expected": "430021",
+          "visible": false,
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "labNumber": 3,
+      "title": "Sum until zero (do-while loop)",
+      "statement": "Read whole numbers one at a time until the number 0 is entered. Print the sum of the numbers before the 0, and how many there were, in exactly this form:\n\nSum = 9\nCount = 3\n\nThe 0 only ends the input; it is not counted. If the very first number is 0, print Sum = 0 and Count = 0.\n\nUse a do-while loop: the program must read at least one number before it can check for 0.",
+      "starterCode": "#include <stdio.h>\n\nint main(void) {\n    int x, count = 0;\n    long sum = 0;\n\n    // read numbers with a do-while loop until x is 0\n\n    return 0;\n}\n",
+      "timeLimitMs": 2000,
+      "published": true,
+      "tests": [
+        {
+          "input": "4 7 -2 0",
+          "expected": "Sum = 9\nCount = 3",
+          "visible": true,
+          "weight": 1
+        },
+        {
+          "input": "0",
+          "expected": "Sum = 0\nCount = 0",
+          "visible": true,
+          "weight": 1
+        },
+        {
+          "input": "10 0",
+          "expected": "Sum = 10\nCount = 1",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "1 2 3 4 5 6 7 8 9 10 0",
+          "expected": "Sum = 55\nCount = 10",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "-5 -5 -5 0",
+          "expected": "Sum = -15\nCount = 3",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "1000 -1000 3 0",
+          "expected": "Sum = 3\nCount = 3",
+          "visible": false,
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "labNumber": 4,
+      "title": "Bubble sort",
+      "statement": "Read n (1 to 100), then n whole numbers. Sort them into ascending order using bubble sort and print them on one line, separated by single spaces.\n\nOn the second line print how many swaps your bubble sort made, in the form Swaps: 3. Only swap two neighbours when the left one is bigger (equal numbers are not swapped).\n\nExample: for 4 numbers 3 1 2 4 the passes swap 3 and 1, then 3 and 2, so the output is:\n\n1 2 3 4\nSwaps: 2",
+      "starterCode": "#include <stdio.h>\n\nint main(void) {\n    int n, a[100], swaps = 0;\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n\n    // bubble sort here, counting swaps\n\n    return 0;\n}\n",
+      "timeLimitMs": 2000,
+      "published": true,
+      "tests": [
+        {
+          "input": "4\n3 1 2 4",
+          "expected": "1 2 3 4\nSwaps: 2",
+          "visible": true,
+          "weight": 1
+        },
+        {
+          "input": "5\n5 4 3 2 1",
+          "expected": "1 2 3 4 5\nSwaps: 10",
+          "visible": true,
+          "weight": 1
+        },
+        {
+          "input": "1\n42",
+          "expected": "42\nSwaps: 0",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "5\n1 2 3 4 5",
+          "expected": "1 2 3 4 5\nSwaps: 0",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "6\n7 -2 7 0 -2 5",
+          "expected": "-2 -2 0 5 7 7\nSwaps: 8",
+          "visible": false,
+          "weight": 2
+        },
+        {
+          "input": "8\n10 9 8 7 6 5 4 3",
+          "expected": "3 4 5 6 7 8 9 10\nSwaps: 28",
+          "visible": false,
+          "weight": 2
+        },
+        {
+          "input": "7\n-1 100 0 55 -40 3 3",
+          "expected": "-40 -1 0 3 3 55 100\nSwaps: 10",
+          "visible": false,
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "labNumber": 5,
+      "title": "Binary search",
+      "statement": "Read n (1 to 100), then n whole numbers in ascending order (all different), then the number to find, called key.\n\nSearch with binary search over positions 1 to n: start with low = 1 and high = n. While low <= high, check mid = (low + high) / 2 (whole-number division). If the number at mid is the key, stop. If the key is smaller, set high = mid - 1; otherwise set low = mid + 1.\n\nPrint two lines. First, every mid you checked, in order: Checked: 4 2 3. Then either Found at position 3 or Not found.",
+      "starterCode": "#include <stdio.h>\n\nint main(void) {\n    int n, a[101], key;\n    scanf(\"%d\", &n);\n    for (int i = 1; i <= n; i++) scanf(\"%d\", &a[i]);   // positions 1..n\n    scanf(\"%d\", &key);\n\n    // binary search here\n\n    return 0;\n}\n",
+      "timeLimitMs": 2000,
+      "published": true,
+      "tests": [
+        {
+          "input": "7\n2 5 8 12 16 23 38\n23",
+          "expected": "Checked: 4 6\nFound at position 6",
+          "visible": true,
+          "weight": 1
+        },
+        {
+          "input": "5\n1 3 5 7 9\n4",
+          "expected": "Checked: 3 1 2\nNot found",
+          "visible": true,
+          "weight": 1
+        },
+        {
+          "input": "1\n10\n10",
+          "expected": "Checked: 1\nFound at position 1",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "1\n10\n3",
+          "expected": "Checked: 1\nNot found",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "8\n1 2 3 4 5 6 7 8\n1",
+          "expected": "Checked: 4 2 1\nFound at position 1",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "8\n1 2 3 4 5 6 7 8\n8",
+          "expected": "Checked: 4 6 7 8\nFound at position 8",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "10\n-50 -20 -5 0 4 9 15 21 40 77\n77",
+          "expected": "Checked: 5 8 9 10\nFound at position 10",
+          "visible": false,
+          "weight": 2
+        },
+        {
+          "input": "10\n-50 -20 -5 0 4 9 15 21 40 77\n-21",
+          "expected": "Checked: 5 2 1\nNot found",
+          "visible": false,
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "labNumber": 6,
+      "title": "Find a word in a sentence (strstr)",
+      "statement": "The first line of input is a sentence (up to 200 characters, may contain spaces). The second line is a word to look for.\n\nUse strstr from <string.h>. Print two lines:\n\n1. Found at index 5 (the position of the first match, counting from 0), or Not found.\n2. Occurrences: 3, the number of times the word appears. After each match, search again from the next character, so matches may overlap (\"aa\" appears 2 times in \"aaa\").\n\nThe search is case-sensitive: \"The\" and \"the\" are different. Tip: fgets keeps the new line at the end; remove it before searching.",
+      "starterCode": "#include <stdio.h>\n#include <string.h>\n\nint main(void) {\n    char text[201], word[51];\n    fgets(text, sizeof text, stdin);\n    fgets(word, sizeof word, stdin);\n\n    // remove the new lines, then use strstr\n\n    return 0;\n}\n",
+      "timeLimitMs": 2000,
+      "published": true,
+      "tests": [
+        {
+          "input": "the cat sat on the mat\nat",
+          "expected": "Found at index 5\nOccurrences: 3",
+          "visible": true,
+          "weight": 1
+        },
+        {
+          "input": "hello world\nbye",
+          "expected": "Not found\nOccurrences: 0",
+          "visible": true,
+          "weight": 1
+        },
+        {
+          "input": "aaa\naa",
+          "expected": "Found at index 0\nOccurrences: 2",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "The theory of the thing\nthe",
+          "expected": "Found at index 4\nOccurrences: 2",
+          "visible": false,
+          "weight": 2
+        },
+        {
+          "input": "banana\nana",
+          "expected": "Found at index 1\nOccurrences: 2",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "programming in C\nprogramming in C",
+          "expected": "Found at index 0\nOccurrences: 1",
+          "visible": false,
+          "weight": 1
+        },
+        {
+          "input": "abc\nabcd",
+          "expected": "Not found\nOccurrences: 0",
+          "visible": false,
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

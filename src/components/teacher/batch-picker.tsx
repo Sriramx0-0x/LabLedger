@@ -1,6 +1,5 @@
 "use client";
-import { ArrowUpRight, Broadcast } from "@phosphor-icons/react";
-import { motion } from "framer-motion";
+import { Broadcast } from "@phosphor-icons/react";
 import Link from "next/link";
 import { fmt, TIER_COLOR, tierFor } from "@/lib/marks";
 
@@ -25,53 +24,45 @@ export function BatchPicker({
 }) {
   return (
     <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4">
-      {sections.map((s, i) => (
-        <motion.div
-          key={s.name}
-          initial={{ opacity: 0, y: 24, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ type: "spring", stiffness: 260, damping: 22, delay: 0.15 + i * 0.04 }}
-          className="overflow-hidden rounded-2xl border border-ink/15 bg-paper-light shadow-card"
-        >
-          <div className="flex items-end justify-between border-b border-ink/15 px-4 py-3">
-            <span className="text-xs font-semibold uppercase tracking-widest text-ink-3">Section</span>
-            <span className="font-display text-4xl font-semibold leading-none">{s.name}</span>
-          </div>
-          <div className="grid grid-cols-2 divide-x-2 divide-ink">
+      {sections.map((s) => (
+        <div key={s.name} className="overflow-hidden rounded-lg border border-rule bg-paper-light">
+          <h3 className="border-b border-rule px-4 py-2.5 text-lg font-bold">Section {s.name}</h3>
+          <div className="grid grid-cols-2 divide-x divide-rule">
             {s.batches.map((b) => (
               <Link
                 key={b.number}
                 href={b.href}
-                className="group relative flex flex-col gap-1 p-3 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-4px]"
+                className="group relative flex min-w-0 flex-col gap-1 p-3 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-4px]"
                 aria-label={`${stream} section ${s.name}, batch ${b.number}: ${b.students} students, ${b.labsHeld} labs held${b.reviews ? `, ${b.reviews} marks to check` : ""}`}
               >
-                <span className="flex items-center justify-between text-xs font-semibold text-ink-2">
-                  Batch {b.number}
-                  <ArrowUpRight weight="bold" className="opacity-0 transition-all group-hover:-translate-y-0.5 group-hover:opacity-100" />
+                <span className="text-sm font-semibold text-ink-2 group-hover:text-pen">Batch {b.number}</span>
+                {/* wraps "average" under the figure on narrow phones instead of spilling into the next batch */}
+                <span className="flex flex-wrap items-baseline gap-x-1 text-2xl font-bold tabular-nums">
+                  {fmt(b.average)}
+                  <span className="text-sm font-normal text-ink-3">average</span>
                 </span>
-                <span className="font-display text-2xl font-semibold">{fmt(b.average)}</span>
-                <span className="text-[11px] text-ink-3">
-                  {b.students} students · {b.labsHeld} labs
+                <span className="text-sm text-ink-2">
+                  {b.students} students, {b.labsHeld} labs
                 </span>
                 {b.reviews > 0 && (
-                  <span className="mt-1 inline-flex w-fit items-center gap-1 rounded-full border border-ink/15 bg-marker px-2 py-0.5 text-[10px] font-bold uppercase">
-                    👁 {b.reviews} to check
+                  <span className="mt-1 w-fit rounded-md bg-marker/70 px-2 py-0.5 text-xs font-semibold text-ink">
+                    {b.reviews} to check
                   </span>
                 )}
                 {b.liveLab && (
-                  <span className="mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-redpen px-2 py-0.5 text-[10px] font-bold uppercase text-primary-foreground">
-                    <Broadcast weight="bold" className="animate-pulse" /> Lab {b.liveLab} live
+                  <span className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-md bg-redpen px-2 py-0.5 text-xs font-semibold text-primary-foreground">
+                    <Broadcast weight="bold" aria-hidden /> Lab {b.liveLab} is on
                   </span>
                 )}
                 <span
                   aria-hidden
-                  className="absolute inset-x-0 bottom-0 h-1.5 origin-left transition-transform duration-500 group-hover:scale-y-150"
+                  className="absolute inset-x-0 bottom-0 h-1.5"
                   style={{ background: TIER_COLOR[tierFor(b.average, maxMark)] }}
                 />
               </Link>
             ))}
           </div>
-        </motion.div>
+        </div>
       ))}
     </div>
   );

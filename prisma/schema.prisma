@@ -42,6 +42,29 @@ enum SheetStatus {
   REJECTED // student must retake (wrong lab, unreadable, not graded…) or teacher rejected
 }
 
+// Appearance. Enums, not free text: the database itself refuses any value outside these lists.
+enum ThemePref {
+  SYSTEM
+  LIGHT
+  DARK
+}
+
+enum Backdrop {
+  NIGHT_SKY
+  MAZE
+  SAND
+  STILL
+}
+
+enum BackdropPalette {
+  INK
+  OCEAN
+  MINT
+  SUNSET
+  ORCHID
+  MONO
+}
+
 model User {
   id             String   @id @default(cuid())
   loginId        String   @unique // email for teachers, USN for students
@@ -77,6 +100,7 @@ model Subject {
   sessions LabSession[]
   programs LabProgram[]
   slots    LabSlot[]
+  problems LabProblem[]
 }
 
 // Optional: which program/code belongs to which lab, for stricter sheet checks.
@@ -133,6 +157,7 @@ model Student {
   batch    Batch         @relation(fields: [batchId], references: [id])
   entries  LabEntry[]
   notes    StudentNote[]
+  prefs    StudentPreference?
 }
 
 // One lab, for one subject, for one batch. Opened by the teacher's QR screen.
@@ -173,7 +198,10 @@ model LabEntry {
   testMark    Float? // read from the test-paper photo
   portalMark1 Float? // from the college portal
   portalMark2 Float? // from the college portal
+  codeMark    Float? // best Submit score of the lab's C program (src/lib/runner), out of maxMark
+  codeMarkByTeacher Boolean @default(false) // a teacher set codeMark by hand: later Submits don't replace it
   sheets      Sheet[]
+  submissions CodeSubmission[]
   edits       MarkEdit[]
   updatedAt   DateTime   @updatedAt
 
@@ -259,4 +287,88 @@ model StudentNote {
   createdAt DateTime @default(now())
 
   @@index([studentId, date])
+}
+
+// One row per student who has changed their look; no row means the defaults.
+// RLS (prisma/sql/rls.sql) lets a student read and write only their own row.
+model StudentPreference {
+  studentId String          @id
+  student   Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  theme     ThemePref       @default(SYSTEM)
+  backdrop  Backdrop        @default(NIGHT_SKY)
+  palette   BackdropPalette @default(INK)
+  pulses    Boolean         @default(true) // event pulses (check-in halo, QR wave) on top of the backdrop
+  updatedAt DateTime        @updatedAt
+}
+
+// ───────────── C programs: the code mark ─────────────
+// One problem per subject and lab NUMBER (like everything else here), written by the
+// subject's teacher in the app or imported from a file. Students run their code against
+// the visible examples as often as they like; Submit runs the hidden tests and counts as
+// one of MAX_ATTEMPTS. LabEntry.codeMark keeps the best Submit score.
+
+model LabProblem {
+  id          String           @id @default(cuid())
+  subjectId   String
+  subject     Subject          @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  labNumber   Int
+  title       String
+  statement   String // plain text; blank lines start new paragraphs
+  starterCode String           @default("")
+  timeLimitMs Int              @default(2000) // per test case
+  published   Boolean          @default(false) // students see it only once published
+  // marking rubric, in percent (src/lib/runner/judge.ts): how much a test keeps for each kind of mistake
+  formatCredit   Int @default(75) // right answer, formatting off
+  partialCredit  Int @default(50) // most a partly-right output can keep (scaled by lines right)
+  warningPenalty Int @default(10) // off the whole mark when gcc warns
+  tests       ProblemTest[]
+  submissions CodeSubmission[]
+  updatedById String? // teacher id of the last editor
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([subjectId, labNumber])
+}
+
+model ProblemTest {
+  id        String     @id @default(cuid())
+  problemId String
+  problem   LabProblem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  position  Int
+  input     String     @default("")
+  expected  String
+  visible   Boolean    @default(false) // shown to students as an example; hidden tests decide the mark
+  weight    Int        @default(1) // 1..10: how much this test counts towards the mark
+
+  @@unique([problemId, position])
+}
+
+enum RunVerdict {
+  PASSED // every test passed
+  FAILED // compiled and ran, some outputs were wrong
+  COMPILE_ERROR
+  TIME_LIMIT
+  RUNTIME_ERROR
+}
+
+// A graded Submit. Students may only insert (no UPDATE/DELETE privilege) and a trigger
+// refuses UPDATE for everyone, so the attempt history can't be rewritten. (attemptNo is unique per entry+problem, so two Submits sent at the
+// same moment can't both become attempt 5.)
+model CodeSubmission {
+  id         String     @id @default(cuid())
+  entryId    String
+  entry      LabEntry   @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  problemId  String
+  problem    LabProblem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  attemptNo  Int
+  code       String
+  verdict    RunVerdict
+  passed     Int
+  total      Int
+  score      Float // rubric mark (judge.ts rubricScore), out of the subject's maxMark
+  compileLog String?
+  warnings   Int        @default(0) // gcc warnings counted
+  results    Json? // per hidden test: { mistake, credit, weight, linesRight?, linesTotal? }, for the teacher's review
+  createdAt  DateTime   @default(now())
+
+  @@unique([entryId, problemId, attemptNo])
 }

@@ -3,8 +3,10 @@
 @import "shadcn/tailwind.css";
 @import "../styles/tokens.css";
 @import "../styles/animations.css";
+/* Tests hold no app classes. Scanning them made every saved screenshot trigger a CSS rebuild + full page reload in dev. */
+@source not "../../tests";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* Expose tokens to Tailwind utilities (bg-paper, text-ink-2, font-display, ...) */
 @theme inline {
@@ -24,14 +26,16 @@
   --color-tier-avg: var(--tier-avg);
   --color-tier-good: var(--tier-good);
 
-  --font-display: var(--font-geist), system-ui, sans-serif;
-  --font-sans: var(--font-geist), system-ui, sans-serif;
+  --font-display: var(--font-atkinson), system-ui, sans-serif;
+  --font-sans: var(--font-atkinson), system-ui, sans-serif;
   --font-hand: var(--font-caveat), "Comic Sans MS", cursive;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-mono: var(--font-atkinson-mono), ui-monospace, monospace;
 
   /* Soft, layered depth for cards and raised controls (replaces the old hard ink offsets). */
-  --shadow-card: 0 1px 2px rgb(28 25 20 / 0.05), 0 1px 1px rgb(28 25 20 / 0.03), 0 8px 24px -12px rgb(28 25 20 / 0.12);
-  --shadow-card-hover: 0 1px 2px rgb(28 25 20 / 0.06), 0 4px 8px -2px rgb(28 25 20 / 0.06), 0 16px 32px -12px rgb(28 25 20 / 0.18);
+  --shadow-card:
+    0 1px 2px rgb(var(--shadow-rgb) / 0.05), 0 1px 1px rgb(var(--shadow-rgb) / 0.03), 0 8px 24px -12px rgb(var(--shadow-rgb) / 0.12);
+  --shadow-card-hover:
+    0 1px 2px rgb(var(--shadow-rgb) / 0.06), 0 4px 8px -2px rgb(var(--shadow-rgb) / 0.06), 0 16px 32px -12px rgb(var(--shadow-rgb) / 0.18);
   --color-rule-strong: var(--rule-strong);
   --font-heading: var(--font-display);
 
@@ -72,6 +76,8 @@
   html {
     background: var(--paper);
     color-scheme: light;
+    /* switching theme cross-fades the paper instead of snapping */
+    transition: background-color var(--duration-slow) var(--ease-out);
   }
   body {
     @apply bg-paper text-ink font-sans antialiased;
@@ -82,7 +88,7 @@
   h2,
   h3 {
     font-family: var(--font-display);
-    letter-spacing: -0.025em;
+    letter-spacing: -0.01em;
     text-wrap: balance;
   }
   p {
@@ -101,14 +107,13 @@
   }
 }
 
-/* Small section label above a heading (replaces the old handwritten notes). */
+/* A small label in sentence case. (It used to be tracked capitals, a template look;
+ * the name stays so old call sites keep working while they're cleaned up.) */
 @utility eyebrow {
   font-family: var(--font-sans);
-  font-size: 0.75rem;
-  line-height: 1rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 
 @keyframes ribbon-drop {
@@ -124,18 +129,24 @@ html[data-ledger-opened] .app-loader {
   display: none;
 }
 
-/* Background doodles step back when anything is focused or a sheet is open. */
-.doodle-plane {
-  transition:
-    filter var(--duration-slow) var(--ease-out),
-    opacity var(--duration-slow) var(--ease-out);
+/* Cursor spotlight: the blue copy of the grid shows only in a circle round the mouse. */
+.backdrop-hot {
+  --mx: -999px;
+  --my: -999px;
+  mask-image: radial-gradient(180px circle at var(--mx) var(--my), #000, transparent);
 }
-html:has(main :focus-visible) .doodle-plane,
-html:has(main input:focus) .doodle-plane,
-html:has(main [data-focus-zone]:focus-within) .doodle-plane,
-html:has([data-state="open"][role="dialog"]) .doodle-plane,
-html:has([data-open][role="dialog"]) .doodle-plane {
-  filter: blur(4px);
+
+/* The squares backdrop steps back when anything is focused or a dialog is open.
+ * Dimmed, not blurred: a CSS blur on a canvas that redraws every frame is costly. */
+.backdrop-plane {
+  transition: opacity var(--duration-slow) var(--ease-out);
+}
+html:has(main :focus-visible) .backdrop-plane,
+html:has(main input:focus) .backdrop-plane,
+html:has(main [data-focus-zone]:focus-within) .backdrop-plane,
+html:has([data-state="open"][role="dialog"]:not([data-personalize])) .backdrop-plane,
+html:has([data-open][role="dialog"]:not([data-personalize])) .backdrop-plane {
+  opacity: 0.35;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -162,6 +173,6 @@ html[data-spotlight] :is(main, main :has([data-spotlight-target])) > :not([data-
   filter: blur(4px);
   opacity: 0.45;
 }
-html[data-spotlight] .doodle-plane {
-  filter: blur(6px);
+html[data-spotlight] .backdrop-plane {
+  opacity: 0.35;
 }

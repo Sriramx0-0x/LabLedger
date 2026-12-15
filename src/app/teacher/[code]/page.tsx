@@ -1,7 +1,8 @@
+import { Code } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
-import { Reveal } from "@/components/motion/reveal";
 import { PageFrame } from "@/components/shell/page-frame";
-import { YEAR_LABEL, YEAR_WORD } from "@/lib/college";
+import { buttonVariants } from "@/components/ui/button";
+import { YEAR_LABEL } from "@/lib/college";
 import { db } from "@/lib/db";
 import { requireTeacherSubject } from "@/lib/teacher";
 import { cn } from "@/lib/utils";
@@ -19,25 +20,28 @@ export default async function ChooseYear({ params }: { params: Promise<{ code: s
     <PageFrame
       session={session}
       trail={[...(subjects.length > 1 ? [{ label: "Subjects", href: "/teacher" }] : []), { label: subject.name }]}
-      eyebrow={subject.code}
-      title="Which year?"
-      lead={`${subject.name} is taught in ${YEAR_LABEL(subject.year)}. Years that don't take it are greyed out.`}
+      title={subject.name}
+      lead={`Taught in ${YEAR_LABEL(subject.year)}. The other years don't take this subject.`}
+      actions={
+        <Link href={`/teacher/${code}/problems`} className={buttonVariants({ variant: "outline", size: "lg" })}>
+          <Code weight="bold" aria-hidden /> Lab programs (C)
+        </Link>
+      }
     >
-      <Reveal className="mx-auto grid w-full max-w-4xl grid-cols-2 gap-5 md:grid-cols-4">
+      <div className="grid w-full max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
         {[1, 2, 3, 4].map((y) => {
           const offered = y === subject.year;
           const inner = (
             <>
-              <span className="eyebrow text-pen">{YEAR_WORD(y).toLowerCase()}</span>
-              <span className="mt-auto font-display text-7xl font-semibold leading-none">{y}</span>
-              <span className="mt-2 text-sm text-ink-2">{offered ? `${total(y)} students` : "not offered"}</span>
+              <span className="text-lg font-bold">{YEAR_LABEL(y)}</span>
+              <span className="mt-1 text-sm text-ink-2">{offered ? `${total(y)} students` : "Not taught"}</span>
             </>
           );
           const cls = cn(
-            "flex aspect-[3/4] flex-col rounded-2xl border border-ink/15 bg-paper-light p-5 shadow-card",
+            "flex flex-col rounded-lg border px-4 py-4",
             offered
-              ? "transition-[transform,box-shadow] duration-300 ease-[var(--ease-spring)] hover:-translate-y-2 hover:shadow-card-hover"
-              : "cursor-not-allowed border-dashed opacity-45 shadow-none",
+              ? "border-pen bg-paper-light shadow-[inset_0_-3px_0_var(--pen-blue)] transition-colors hover:bg-paper-deep/60"
+              : "cursor-not-allowed border-dashed border-rule-strong text-ink-3",
           );
           return offered ? (
             <Link key={y} href={`/teacher/${code}/${y}`} className={cls}>
@@ -49,7 +53,7 @@ export default async function ChooseYear({ params }: { params: Promise<{ code: s
             </div>
           );
         })}
-      </Reveal>
+      </div>
     </PageFrame>
   );
 }

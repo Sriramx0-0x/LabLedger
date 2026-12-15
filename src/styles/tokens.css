@@ -1,23 +1,24 @@
 /* LabLedger design tokens: the single source of truth.
- * Concept: a lab record book. Paper, ink, a fountain pen, a red grading pen
- * and a highlighter. Every colour on screen comes from that desk. */
+ * The token names (paper, ink, pen, marker) are kept from the first version,
+ * but the ground is no longer cream paper: staff get one cool, neutral look;
+ * students tint the whole page with the palette they pick (bottom of this file). */
 :root {
   /* === Paper === */
-  --paper: #f4f0e8; /* page background: aged notebook paper */
-  --paper-light: #fcfbf8; /* cards: a fresh sheet laid on top */
-  --paper-deep: #ebe5d9; /* wells, table stripes, pressed states */
-  --rule: #e2dacb; /* ruled lines, borders */
-  --rule-strong: #c9bda6;
+  --paper: #f5f6f8; /* page ground: cool near-white */
+  --paper-light: #ffffff; /* surfaces laid on the ground */
+  --paper-deep: #eaecf0; /* wells, table stripes, pressed states */
+  --rule: #dde0e6; /* borders */
+  --rule-strong: #bfc4cd;
 
   /* === Ink === */
-  --ink: #1c1914; /* primary text, doodle outlines (AA on all papers) */
-  --ink-2: #4a443b; /* secondary text, 8.3:1 on paper */
-  --ink-3: #6f675b; /* tertiary/meta, 4.6:1 on paper */
+  --ink: #16181d; /* primary text, 16:1 on the ground */
+  --ink-2: #454a54; /* secondary text, 8.4:1 */
+  --ink-3: #5c6370; /* tertiary/meta, 5.6:1 */
 
   /* === Desk accents === */
   --pen-blue: #2a4778; /* fountain pen: primary actions, focus */
   --pen-blue-deep: #1c3259;
-  --pen-red: #b23f2b; /* red grading pen: errors, poor marks */
+  --pen-red: #b42318; /* red grading pen: errors, poor marks (white on it 6.3:1) */
   --marker: #eec455; /* highlighter: emphasis, selection */
   --moss: #4d7a45; /* good */
   --amber: #c98a1f; /* average */
@@ -38,12 +39,12 @@
   );
   --grad-sunrise: linear-gradient(135deg, #f6d98b 0%, #eeb86a 45%, #d9805a 100%);
   --grad-ink: linear-gradient(135deg, #2a4778 0%, #3b2f5c 60%, #5a2f3d 100%);
-  --grad-paper: radial-gradient(120% 80% at 20% 0%, #faf7f1 0%, var(--paper) 55%, #ebe4d6 100%);
+  --grad-paper: var(--paper);
 
   /* === Depth: paper stacks, not glassy blur === */
-  --shadow-sheet: 0 1px 0 rgb(31 26 20 / 0.06), 0 2px 6px -2px rgb(31 26 20 / 0.12), 0 14px 30px -12px rgb(73 52 22 / 0.25);
-  --shadow-lift: 0 2px 0 rgb(31 26 20 / 0.08), 0 18px 40px -14px rgb(73 52 22 / 0.35);
-  --shadow-press: inset 0 2px 0 rgb(31 26 20 / 0.08);
+  --shadow-sheet: 0 1px 0 rgb(22 24 29 / 0.06), 0 2px 6px -2px rgb(22 24 29 / 0.1), 0 14px 30px -12px rgb(22 24 29 / 0.18);
+  --shadow-lift: 0 2px 0 rgb(22 24 29 / 0.08), 0 18px 40px -14px rgb(22 24 29 / 0.28);
+  --shadow-press: inset 0 2px 0 rgb(22 24 29 / 0.08);
   --shadow-ink: 3px 3px 0 var(--ink); /* hand-drawn offset shadow for buttons */
 
   /* === Motion === */
@@ -79,4 +80,213 @@
   --border: var(--rule);
   --input: var(--rule-strong);
   --ring: var(--pen-blue);
+}
+
+/* ═══════════════ Dark ═══════════════
+ * Only the base colours change; every component reads these tokens, so the
+ * whole site follows. Neutral greys, no warm brown cast.
+ * Contrast (WCAG AA): ink 15:1, ink-2 9:1, ink-3 5.6:1 on --paper;
+ * pen-blue 7.4:1 on --paper-light; button text (--primary-foreground) on
+ * pen-blue 8:1, on pen-red 6:1. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #121419;
+  --paper-light: #191c22;
+  --paper-deep: #22262e;
+  --rule: #2b3038;
+  --rule-strong: #444b56;
+
+  --ink: #eceef2;
+  --ink-2: #b6bcc6;
+  --ink-3: #8f96a2;
+
+  --pen-blue: #8fa9df;
+  --pen-blue-deep: #b3c6ec;
+  --pen-red: #e0705a;
+  --marker: #d9b24a;
+  --moss: #6aa05f;
+  --amber: #dcae4a;
+
+  --tier-poor: #d65a40;
+  --tier-low: #e08a45;
+  --tier-avg: #dcae4a;
+  --tier-good: #9db55a;
+  --tier-great: #6aa05f;
+  --grad-paper: var(--paper);
+
+  --shadow-sheet: 0 1px 0 rgb(0 0 0 / 0.4), 0 2px 6px -2px rgb(0 0 0 / 0.5), 0 14px 30px -12px rgb(0 0 0 / 0.6);
+  --shadow-lift: 0 2px 0 rgb(0 0 0 / 0.4), 0 18px 40px -14px rgb(0 0 0 / 0.7);
+  --shadow-rgb: 0 0 0;
+
+  --primary-foreground: #121419;
+}
+
+/* A QR code must stay dark-on-light to scan, whatever the theme. */
+:root {
+  --qr-paper: #ffffff;
+  --qr-ink: #16181d;
+  --shadow-rgb: 22 24 29;
+}
+
+/* Physical objects (the login notebooks) keep their paper and ink in dark mode,
+ * like a real notebook on a desk at night. Variables inherit, so redefining them
+ * here re-colours everything inside. The cream is dimmed a little so it doesn't
+ * glare on the dark page. Contrast on --paper-light: ink 13:1, ink-2 7.4:1,
+ * ink-3 5.3:1, pen-blue 7.1:1, white on pen-red 5.0:1. */
+:root[data-theme="dark"] .paper-object {
+  color-scheme: light;
+  --paper: #e4dccb;
+  --paper-light: #ece5d6;
+  --paper-deep: #d8cfbc;
+  --rule: #cbbfa8;
+  --rule-strong: #b3a68c;
+  --ink: #1c1914;
+  --ink-2: #463f36;
+  --ink-3: #5f574c;
+  --pen-blue: #2a4778;
+  --pen-blue-deep: #1c3259;
+  --pen-red: #b23f2b;
+  --marker: #eec455;
+  --moss: #4d7a45;
+  --amber: #c98a1f;
+  --primary-foreground: #ffffff;
+  --shadow-rgb: 0 0 0;
+  /* aliases are resolved where they're declared (:root), so restate them here */
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--paper-light);
+  --card-foreground: var(--ink);
+  --popover: var(--paper-light);
+  --popover-foreground: var(--ink);
+  --primary: var(--pen-blue);
+  --secondary: var(--paper-deep);
+  --secondary-foreground: var(--ink);
+  --muted: var(--paper-deep);
+  --muted-foreground: var(--ink-2);
+  --accent: var(--paper-deep);
+  --accent-foreground: var(--ink);
+  --destructive: var(--pen-red);
+  --border: var(--rule);
+  --input: var(--rule-strong);
+  --ring: var(--pen-blue);
+  color: var(--ink);
+}
+
+/* The loading book's pages: real paper in every theme. Warm off-white in light mode
+ * (not the white of UI surfaces), dimmed a touch in dark mode so it doesn't glare.
+ * Only the variables the book uses are set; its cover keeps the pen-blue tokens. */
+.book-paper {
+  --paper-light: #f3ead7;
+  --rule: #d8caae;
+  --pen-red: #b23f2b;
+  --ink: #1c1914;
+}
+:root[data-theme="dark"] .book-paper {
+  /* the cover is a real object too: it keeps its dark blue at night */
+  --pen-blue-deep: #1c3259;
+  --grad-ink: linear-gradient(160deg, #2a4778, #1c3259);
+  --primary-foreground: #ffffff;
+  --paper-light: #e6dcc6;
+  --rule: #c9b998;
+  --pen-red: #b23f2b;
+  --ink: #1c1914;
+}
+
+/* ═══════════════ Student themes ═══════════════
+ * Students pick a palette in Settings; it tints the ground, the surfaces, the
+ * rules and the accent, in light and dark. Staff never get data-palette, so
+ * they keep the neutral look above. Every accent carries white text at 4.5:1+
+ * in light mode, and dark text at 4.5:1+ in dark mode. Ink and ink-2/3 stay
+ * the base values, which pass on every ground here. The QR code and the
+ * .paper-object illustrations don't follow the palette. */
+:root[data-palette="INK"] {
+  --paper: #f2f4fa;
+  --paper-deep: #e4e8f3;
+  --rule: #d6dbe9;
+  --pen-blue: #2a4778;
+  --pen-blue-deep: #1c3259;
+}
+:root[data-palette="OCEAN"] {
+  --paper: #edf5f7;
+  --paper-deep: #dcebef;
+  --rule: #c9dee4;
+  --pen-blue: #155e75;
+  --pen-blue-deep: #0e4556;
+}
+:root[data-palette="MINT"] {
+  --paper: #eef6f1;
+  --paper-deep: #dfeee5;
+  --rule: #cce2d5;
+  --pen-blue: #1f6b4f;
+  --pen-blue-deep: #154d39;
+}
+:root[data-palette="SUNSET"] {
+  --paper: #faf2ec;
+  --paper-deep: #f3e2d5;
+  --rule: #e8d0be;
+  --pen-blue: #9c3f17;
+  --pen-blue-deep: #74300f;
+}
+:root[data-palette="ORCHID"] {
+  --paper: #f5f0f9;
+  --paper-deep: #eae1f3;
+  --rule: #dccfea;
+  --pen-blue: #643a94;
+  --pen-blue-deep: #4a2a6f;
+}
+:root[data-palette="MONO"] {
+  --paper: #f3f3f3;
+  --paper-deep: #e6e6e6;
+  --rule: #d4d4d4;
+  --pen-blue: #2e2e2e;
+  --pen-blue-deep: #111111;
+}
+
+:root[data-theme="dark"][data-palette="INK"] {
+  --paper: #0e1322;
+  --paper-light: #161c2e;
+  --paper-deep: #1e2539;
+  --rule: #28304a;
+  --pen-blue: #93acdf;
+  --pen-blue-deep: #b3c6ec;
+}
+:root[data-theme="dark"][data-palette="OCEAN"] {
+  --paper: #0a1619;
+  --paper-light: #112227;
+  --paper-deep: #182d33;
+  --rule: #223a41;
+  --pen-blue: #64b8d3;
+  --pen-blue-deep: #96d0e3;
+}
+:root[data-theme="dark"][data-palette="MINT"] {
+  --paper: #0b1612;
+  --paper-light: #12211b;
+  --paper-deep: #192b23;
+  --rule: #23382e;
+  --pen-blue: #62cf9f;
+  --pen-blue-deep: #95e0bd;
+}
+:root[data-theme="dark"][data-palette="SUNSET"] {
+  --paper: #1a110c;
+  --paper-light: #241812;
+  --paper-deep: #2f2018;
+  --rule: #3d2b20;
+  --pen-blue: #f09a55;
+  --pen-blue-deep: #f5b98a;
+}
+:root[data-theme="dark"][data-palette="ORCHID"] {
+  --paper: #140f1f;
+  --paper-light: #1d162b;
+  --paper-deep: #261e37;
+  --rule: #332846;
+  --pen-blue: #b48fe2;
+  --pen-blue-deep: #cdb4ee;
+}
+:root[data-theme="dark"][data-palette="MONO"] {
+  --paper: #111111;
+  --paper-light: #1a1a1a;
+  --paper-deep: #232323;
+  --rule: #303030;
+  --pen-blue: #d4d4d4;
+  --pen-blue-deep: #ededed;
 }

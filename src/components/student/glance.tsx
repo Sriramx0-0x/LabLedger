@@ -1,11 +1,9 @@
-"use client";
 /**
- * The at-a-glance cards beside the hanging ID card, sliding in one after
- * another. The first render is identical on server and client (no motion
- * preference check there), so hydration always matches.
+ * The figures beside the hanging ID card: average, against the class,
+ * attendance, and the next lab. One list, no animation: the ID card is the
+ * moving thing on this screen.
  */
-import { ArrowDown, ArrowUp, CalendarCheck, Flask, Minus } from "@phosphor-icons/react";
-import { motion, useReducedMotion } from "framer-motion";
+import { ArrowDown, ArrowUp } from "@phosphor-icons/react/dist/ssr";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -16,39 +14,25 @@ export type GlanceItem = {
   note?: ReactNode;
   /** CSS colour for the value. */
   color?: string;
-  icon?: "up" | "down" | "level" | "lab" | "live";
+  icon?: "up" | "down";
 };
 
 export function Glance({ items, className }: { items: GlanceItem[]; className?: string }) {
-  const reduced = useReducedMotion();
   return (
-    <ul className={cn("grid gap-3", className)} aria-label="At a glance">
-      {items.map((it, i) => (
-        <motion.li
-          key={it.key}
-          initial={{ opacity: 0, x: 28 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 170, damping: 22, delay: 0.55 + i * 0.09 }}
-          whileHover={reduced ? undefined : { y: -2 }}
-          className="rounded-xl border border-ink/12 bg-paper-light px-4 py-3 shadow-card transition-shadow hover:shadow-card-hover"
-        >
-          <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-ink-3">{it.label}</p>
-          <p className="mt-1 flex items-center gap-1.5 font-display text-[1.7rem] font-semibold leading-none" style={{ color: it.color }}>
-            {it.icon && <Icon kind={it.icon} />}
-            {it.value}
-          </p>
-          {it.note && <p className="mt-1.5 text-xs leading-snug text-ink-2">{it.note}</p>}
-        </motion.li>
+    <dl className={cn("grid divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-paper-light", className)}>
+      {items.map((it) => (
+        <div key={it.key} className="px-4 py-3">
+          <dt className="text-sm text-ink-2">{it.label}</dt>
+          <dd className="mt-0.5">
+            <span className="flex items-center gap-1.5 text-2xl leading-tight font-bold tabular-nums" style={{ color: it.color }}>
+              {it.icon === "up" && <ArrowUp weight="bold" aria-label="above" className="size-5 shrink-0 text-moss" />}
+              {it.icon === "down" && <ArrowDown weight="bold" aria-label="below" className="size-5 shrink-0 text-redpen" />}
+              {it.value}
+            </span>
+            {it.note && <span className="mt-0.5 block text-sm leading-snug text-ink-2">{it.note}</span>}
+          </dd>
+        </div>
       ))}
-    </ul>
+    </dl>
   );
-}
-
-function Icon({ kind }: { kind: NonNullable<GlanceItem["icon"]> }) {
-  const c = "size-5 shrink-0";
-  if (kind === "up") return <ArrowUp weight="bold" className={cn(c, "text-moss")} />;
-  if (kind === "down") return <ArrowDown weight="bold" className={cn(c, "text-redpen")} />;
-  if (kind === "level") return <Minus weight="bold" className={c} />;
-  if (kind === "live") return <Flask weight="fill" className={cn(c, "text-pen motion-safe:animate-pulse")} />;
-  return <CalendarCheck weight="duotone" className={cn(c, "text-pen")} />;
 }

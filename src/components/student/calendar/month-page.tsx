@@ -117,7 +117,7 @@ export function MonthPage({
               {inMonth && lab && <LabChip lab={lab} compact={compact} />}
               {inMonth && !lab && plan && (
                 <span className="mt-auto w-full truncate rounded-[4px] border border-dashed border-pen px-1 font-mono text-[9px] font-semibold leading-[14px] text-pen sm:text-[10px]">
-                  {compact ? `L${plan.labNumber}` : `L${plan.labNumber} · ${clock(plan.start)}`}
+                  {compact ? `L${plan.labNumber}` : `L${plan.labNumber}, ${clock(plan.start)}`}
                 </span>
               )}
               {inMonth && !printed && info.notes.length > 0 && (
@@ -152,7 +152,7 @@ function LabChip({ lab, compact }: { lab: CalendarLab; compact: boolean }) {
       style={{ background: `color-mix(in oklab, ${TIER_COLOR[tierFor(lab.score, lab.maxMark)]} 55%, var(--paper-light))` }}
     >
       L{lab.labNumber}
-      {!compact && ` · ${fmt(lab.score)}`}
+      {!compact && `, ${fmt(lab.score)}`}
     </span>
   );
 }

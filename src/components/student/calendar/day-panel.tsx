@@ -79,8 +79,8 @@ export function DayPanel({
             <Flask weight="duotone" className="shrink-0 text-ink-3" size={18} />
             <span className="font-semibold">Lab {p.labNumber}</span>
             <span className="text-ink-3">
-              planned · {clock(p.start)}–{clock(p.end)}
-              {p.room ? ` · ${p.room}` : ""}
+              Planned, {clock(p.start)} to {clock(p.end)}
+              {p.room ? `, ${p.room}` : ""}
             </span>
           </li>
         ))}
@@ -90,7 +90,7 @@ export function DayPanel({
         <p className="mt-1 text-[11px] text-ink-3">Planned labs follow your batch&apos;s weekly slot. Holidays or events can move them.</p>
       )}
 
-      <h4 className="mt-5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink-2">Notes</h4>
+      <h4 className="mt-5 flex items-center gap-1.5 text-sm font-semibold text-ink">Notes</h4>
       <ul className="mt-2 space-y-2">
         <AnimatePresence initial={false}>
           {info.notes.map((n) => (

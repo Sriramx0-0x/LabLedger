@@ -1,26 +1,28 @@
 "use client";
 import { useEffect, useState } from "react";
 
-/** Date and time pinned top-left, set like a diary header. */
+/** Today's date and the time, top right. Hidden on phones, where the top row is busy. */
 export function Clock() {
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
     setNow(new Date());
-    const id = setInterval(() => setNow(new Date()), 1000);
+    const id = setInterval(() => setNow(new Date()), 15_000);
     return () => clearInterval(id);
   }, []);
 
-  const day = now?.toLocaleDateString("en-IN", { weekday: "long" }) ?? " ";
-  const date = now?.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) ?? " ";
-  const time = now?.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) ?? "--:--:--";
+  const date = now?.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }) ?? "";
+  const time = now?.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }) ?? "";
 
   return (
-    <div data-volatile className="pointer-events-none fixed left-4 top-3 z-40 w-72 select-none sm:left-6 sm:top-5 sm:w-36" aria-live="off">
-      <time dateTime={now?.toISOString()} className="flex items-baseline gap-2 sm:block">
-        <span className="text-sm leading-none text-pen sm:text-2xl">{day}</span>
-        <span className="block font-display text-sm text-ink-2 sm:mt-0.5">{date}</span>
-        <span className="font-mono text-xs tabular-nums tracking-wider text-ink-3 sm:mt-0.5 sm:block">{time}</span>
-      </time>
-    </div>
+    <time
+      data-volatile
+      data-calm
+      dateTime={now?.toISOString()}
+      aria-live="off"
+      className="pointer-events-none fixed top-5 right-6 z-40 hidden text-right text-sm leading-tight whitespace-nowrap text-ink-2 tabular-nums select-none lg:block"
+    >
+      <span className="block font-semibold text-ink">{date}</span>
+      <span className="block text-ink-3">{time}</span>
+    </time>
   );
 }

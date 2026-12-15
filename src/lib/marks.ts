@@ -1,16 +1,21 @@
 /**
  * Mark analytics shared by teacher and student views.
- * A lab score = mean of its 4 components, normalised to 0..maxMark.
+ * A lab score = mean of the components it has, each out of maxMark.
+ * codeMark only exists for labs with a C problem; a lab without one isn't marked down.
  */
-export const MARK_FIELDS = ["recordMark", "testMark", "portalMark1", "portalMark2"] as const;
+export const MARK_FIELDS = ["recordMark", "testMark", "portalMark1", "portalMark2", "codeMark"] as const;
 export type MarkField = (typeof MARK_FIELDS)[number];
 
-export const MARK_LABELS: Record<MarkField, { short: string; long: string; source: "photo" | "portal" }> = {
+export const MARK_LABELS: Record<MarkField, { short: string; long: string; source: "photo" | "portal" | "code" }> = {
   recordMark: { short: "Rec", long: "Record", source: "photo" },
   testMark: { short: "Test", long: "Test paper", source: "photo" },
   portalMark1: { short: "Obs", long: "Observation (portal)", source: "portal" },
   portalMark2: { short: "Viva", long: "Viva (portal)", source: "portal" },
+  codeMark: { short: "Code", long: "C program", source: "code" },
 };
+
+/** Fields every attended lab is expected to have (codeMark is optional: not every lab has a C problem). */
+const OPTIONAL_FIELDS: readonly MarkField[] = ["codeMark"];
 
 export type EntryLike = {
   labNumber: number;
@@ -56,7 +61,8 @@ export type StudentSummary = {
 /**
  * Hazard: at least 3 scored labs and ≥ 2 of the last 3 at or below 2/5
  * (or the overall average itself is ≤ 2/5).
- * Star: every component of every attended lab is full marks (min 2 labs).
+ * Star: every component of every attended lab is full marks (min 2 labs); a lab
+ * without a C problem simply has no code mark to check.
  */
 export function summarise(entries: EntryLike[], max = 5): StudentSummary {
   const sorted = [...entries].sort((a, b) => a.labNumber - b.labNumber);
@@ -71,7 +77,10 @@ export function summarise(entries: EntryLike[], max = 5): StudentSummary {
   const hazard = scored.length >= 3 && (last3.filter((s) => s.score <= threshold).length >= 2 || (average != null && average <= threshold));
 
   const attendedEntries = sorted.filter((e) => e.present);
-  const star = attendedEntries.length >= 2 && attendedEntries.every((e) => MARK_FIELDS.every((f) => e[f] === max)) && attended === held;
+  const star =
+    attendedEntries.length >= 2 &&
+    attendedEntries.every((e) => MARK_FIELDS.every((f) => e[f] === max || (e[f] == null && OPTIONAL_FIELDS.includes(f)))) &&
+    attended === held;
 
   let trend: number | null = null;
   if (scored.length >= 4) {
