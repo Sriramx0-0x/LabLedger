@@ -20,7 +20,7 @@ const MAX_BYTES = 6 * 1024 * 1024;
  * stores it. Rules enforced server-side:
  *  - lab must be live and the student checked in
  *  - JPEG only (the in-app camera produces JPEG; no gallery picker exists in the UI)
- *  - the exact same photo can never be submitted twice (sha256)
+ *  - the same photo can never be submitted twice (sha256 of the cleaned picture)
  *  - once a sheet is ACCEPTED for a kind it is locked; only the teacher can change it
  * Every query runs as the STUDENT database role (row-level security: own rows only).
  */
@@ -62,18 +62,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (entry.sheets.some((s) => s.kind === kind && s.status === "NEEDS_REVIEW"))
     return NextResponse.json({ error: "Your teacher is already checking this sheet." }, { status: 409 });
 
-  const original = Buffer.from(await image.arrayBuffer());
-  // The duplicate check uses the bytes the phone sent (same photo twice = same hash)...
-  const hash = createHash("sha256").update(original).digest("hex");
-
-  // ...but what we STORE and READ is a clean re-encoded copy (decoded for real, no metadata).
+  // What we store, read and compare is a clean re-encoded copy (decoded for real, no metadata).
   let buf: Buffer;
   try {
-    buf = (await cleanJpeg(original)).data;
+    buf = (await cleanJpeg(Buffer.from(await image.arrayBuffer()))).data;
   } catch (e) {
     if (e instanceof UploadError) return NextResponse.json({ error: e.message }, { status: e.status });
     throw e;
   }
+
+  // Hash the cleaned copy: an old photo with a byte or a comment added still counts as the same photo.
+  const hash = createHash("sha256").update(buf).digest("hex");
 
   const dir = path.join(process.cwd(), "uploads", lab.id);
   const file = path.join(dir, `${entry.id}-${kind.toLowerCase()}-${Date.now()}.jpg`);
@@ -94,8 +93,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return NextResponse.json({ error: "This exact photo was already submitted. Take a new one." }, { status: 409 });
     throw e;
   }
-  await mkdir(dir, { recursive: true });
-  await writeFile(file, buf);
+  // Student photos: readable by the app's own system user only.
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  await writeFile(file, buf, { mode: 0o600 });
 
   // What the photo must agree with: today's lab, this student's USN, and (for the
   // record index) every mark we already hold for this student's earlier labs.
@@ -142,15 +142,23 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     };
 
     if (outcome === "ACCEPT" && r.mark != null) {
-      const mark = r.mark;
-      await asStudent(me, async (tx) => {
-        await tx.sheet.update({
-          where: { id: sheet.id },
-          data: { ...common, status: "ACCEPTED", decidedBy: "auto", decidedAt: new Date() },
+      const field = kind === "RECORD" ? "recordMark" : "testMark";
+      const saved = await asStudent(me, async (tx) => {
+        // Only into an empty mark. Reading takes seconds: by now a second photo sent at the same moment,
+        // or the teacher, may have set it, and then a person decides.
+        const { count } = await tx.labEntry.updateMany({
+          where: { id: entry.id, present: true, [field]: null },
+          data: { [field]: r.mark },
         });
-        await tx.labEntry.update({ where: { id: entry.id }, data: kind === "RECORD" ? { recordMark: mark } : { testMark: mark } });
+        if (count) {
+          const decided = { status: "ACCEPTED", decidedBy: "auto", decidedAt: new Date() } as const;
+          await tx.sheet.update({ where: { id: sheet.id }, data: { ...common, ...decided } });
+        }
+        return count === 1;
       });
-      return NextResponse.json({ status: "ACCEPTED", mark: r.mark });
+      if (saved) return NextResponse.json({ status: "ACCEPTED", mark: r.mark });
+      outcome = "REVIEW";
+      reasons.unshift("This student already had a mark here when the photo was read. Check which one is right.");
     }
     if (outcome === "REVIEW") {
       await asStudent(me, (tx) => tx.sheet.update({ where: { id: sheet.id }, data: { ...common, status: "NEEDS_REVIEW" } }));

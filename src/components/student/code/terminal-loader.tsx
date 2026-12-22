@@ -9,7 +9,8 @@
  * stop under prefers-reduced-motion. Screen readers hear one message, not every step.
  */
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
+import { TerminalTile } from "@/components/shell/terminal-tile";
 
 const STEPS = {
   run: ["Compiling your program", "Running the examples", "Comparing the output"],
@@ -18,52 +19,6 @@ const STEPS = {
 } as const;
 
 export type LoaderMode = keyof typeof STEPS;
-
-export function TerminalTile({ size = 72 }: { size?: number }) {
-  const clip = useId();
-  return (
-    <div className="relative" style={{ width: size, height: size * 0.95 }} aria-hidden>
-      <svg viewBox="0 0 72 68" width={size} height={size * 0.95} className="term-tile block overflow-visible">
-        <defs>
-          <clipPath id={clip}>
-            <path d="M19 6h46a4 4 0 0 1 3.9 4.9l-9.4 40.2A4 4 0 0 1 55.6 54H7a4 4 0 0 1-3.9-4.9l9.4-40.2A4 4 0 0 1 16.4 6z" />
-          </clipPath>
-        </defs>
-        {/* tile */}
-        <path
-          d="M19 6h46a4 4 0 0 1 3.9 4.9l-9.4 40.2A4 4 0 0 1 55.6 54H7a4 4 0 0 1-3.9-4.9l9.4-40.2A4 4 0 0 1 16.4 6z"
-          fill="#2f62a8" /* fixed in every theme: white on it is 5.9:1 */
-        />
-        {/* a lighter top edge so it reads as a solid object, not a flat shape */}
-        <path d="M17 8.5h47" stroke="color-mix(in oklab, white 35%, transparent)" strokeWidth="2" strokeLinecap="round" />
-        <g clipPath={`url(#${clip})`}>
-          <rect
-            className="term-shine"
-            x="0"
-            y="0"
-            width="16"
-            height="60"
-            fill="color-mix(in oklab, white 22%, transparent)"
-            style={{ transformBox: "fill-box" }}
-          />
-        </g>
-        {/* the prompt: > draws in, _ blinks */}
-        <path
-          className="term-chevron"
-          d="M21 19l12 11-16 11"
-          fill="none"
-          stroke="#ffffff"
-          strokeWidth="5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <rect className="term-caret" x="33" y="38" width="15" height="4.5" rx="2.25" fill="#ffffff" />
-      </svg>
-      {/* soft shadow that breathes with the float */}
-      <span className="term-shadow absolute -bottom-2 left-[18%] block h-2 w-[64%] rounded-full bg-ink/60 blur-[3px]" />
-    </div>
-  );
-}
 
 export function TerminalLoader({ mode }: { mode: LoaderMode }) {
   const steps = STEPS[mode];

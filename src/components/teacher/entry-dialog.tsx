@@ -39,7 +39,7 @@ export function EntryDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <p className="font-mono text-sm text-ink-3">{row.usn}</p>
+          <p className="type-usn text-sm text-ink-3">{row.usn}</p>
           <DialogTitle>
             {row.name}, Lab {lab.labNumber}
           </DialogTitle>

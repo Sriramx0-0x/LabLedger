@@ -192,10 +192,11 @@
   --ink: #1c1914;
 }
 
-/* ═══════════════ Student themes ═══════════════
- * Students pick a palette in Settings; it tints the ground, the surfaces, the
- * rules and the accent, in light and dark. Staff never get data-palette, so
- * they keep the neutral look above. Every accent carries white text at 4.5:1+
+/* ═══════════════ Colour themes ═══════════════
+ * Students and staff pick a palette in Settings; it tints the ground, the
+ * surfaces, the rules and the accent, in light and dark. Staff who never pick
+ * one get no data-palette (pageTint in lib/appearance.ts), so they keep the
+ * neutral look above. Every accent carries white text at 4.5:1+
  * in light mode, and dark text at 4.5:1+ in dark mode. Ink and ink-2/3 stay
  * the base values, which pass on every ground here. The QR code and the
  * .paper-object illustrations don't follow the palette. */

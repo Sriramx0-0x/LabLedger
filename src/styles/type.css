@@ -1,0 +1,356 @@
+/* Type and spacing. Pages use the roles below (type-title, type-figure, gap-section, page, cols...),
+ * never a font name, a size or a gap of their own, so changing <html data-font> or <html data-text>
+ * changes everything together. The faces are loaded in src/lib/fonts.ts. */
+
+/* ═══════════════ The four sets ═══════════════
+ * --fit-*     evens out faces that are drawn small, large or wide at the same pixel size (measured)
+ * --cut-*     extra axes: Science Gothic's contrast, less of it at small sizes so its hairlines survive
+ * --hover-*   how a title answers the pointer (see type-stretch); the line never gets longer
+ * --edge      pulls the side space of large letters back onto the text edge
+ * The attribute also works on any element, so a font picker can show each set in its own letters. */
+:root,
+[data-font] {
+  --face-small: var(--face-display); /* item titles */
+  --face-label: var(--face-text); /* buttons, tabs, column heads */
+  --face-usn: var(--face-text);
+  --bold: 700;
+  --bold-label: 650;
+  --wide: 100%;
+  --mid: 100%;
+  --narrow: 100%;
+  --cut-large: normal;
+  --cut-small: normal;
+  --track: 0em;
+  --track-small: 0em;
+  --words: 0em;
+  --edge: 0em;
+  --hover-cut: normal;
+  --hover-bold: var(--bold);
+  --hover-track: 0em;
+  --fit-display: 1;
+  --fit-small: var(--fit-display);
+  --fit-text: 1;
+  --fit-column: 1;
+}
+/* The default, also when no attribute is set. Quattrocento's own figures differ in width (its 1 is
+ * half its 0) and so do Quattrocento Sans's, so text and tables are in Source Sans. */
+:root:not([data-font]),
+[data-font="BOOKISH"] {
+  --face-display: var(--font-quattrocento), Georgia, serif;
+  --face-text: var(--font-source), system-ui, sans-serif;
+  --face-usn: "USN Zero", var(--face-text);
+  --words: 0.06em; /* Source Sans's word space is only 0.2em */
+  --edge: -0.03em;
+  --fit-display: 1.1;
+  --fit-text: 1.06;
+}
+[data-font="ENGINEERED"] {
+  --face-display: var(--font-science), system-ui, sans-serif;
+  --face-label: var(--face-display);
+  --face-text: var(--font-b612), system-ui, sans-serif;
+  --bold: 800;
+  --bold-label: 620;
+  --wide: 98%;
+  --mid: 104%;
+  --narrow: 84%;
+  --cut-large: "CTRS" 85;
+  --cut-small: "CTRS" 55;
+  --track: -0.07em;
+  --track-small: -0.035em;
+  --words: -0.06em; /* B612's word space is 0.35em, wider than usual */
+  --edge: -0.07em;
+  --hover-cut: "CTRS" 0;
+  --hover-track: 0.018em;
+  --fit-display: 0.86;
+  --fit-column: 0.93;
+}
+/* Boogaloo has one weight and is loud: titles and figures only. */
+[data-font="FRIENDLY"] {
+  --face-display: var(--font-boogaloo), system-ui, sans-serif;
+  --face-small: var(--face-text);
+  --face-text: var(--font-andika), system-ui, sans-serif;
+  --bold: 400;
+  --bold-label: 700;
+  --edge: -0.02em;
+  --fit-display: 1.2;
+  --fit-small: 0.94;
+  --fit-text: 0.98;
+  --fit-column: 0.93;
+}
+[data-font="READABLE"] {
+  --face-display: "Plain Zero", var(--font-atkinson), system-ui, sans-serif;
+  --face-text: var(--face-display);
+  --face-usn: var(--font-atkinson), system-ui, sans-serif;
+  --bold: 650;
+  --bold-label: 600;
+  --edge: -0.04em;
+  --hover-bold: 800;
+  --hover-track: -0.032em;
+  --fit-display: 1.06;
+  --fit-text: 1.0625;
+}
+/* Zeros: plain in marks, slashed in USNs, where 0 and O must never be mixed up. Atkinson only has the
+ * slashed one, and Google's build of Source Sans only the plain one, so each gets its missing 0 from a
+ * one-glyph font made from its own drawing (1 KB, all weights). */
+@font-face {
+  font-family: "Plain Zero";
+  src: url("../fonts/plain-zero.woff2") format("woff2");
+  font-weight: 200 800;
+  unicode-range: U+30;
+}
+@font-face {
+  font-family: "USN Zero";
+  src: url("../fonts/usn-zero.woff2") format("woff2");
+  font-weight: 200 900;
+  unicode-range: U+30;
+}
+
+/* Everything is in rem, so one line enlarges the whole system: text, gaps and buttons together. */
+html[data-text="LARGE"] {
+  font-size: 118.75%;
+}
+
+/* ═══════════════ Roles ═══════════════ */
+@theme inline {
+  --font-display: var(--face-display);
+  --font-heading: var(--face-display);
+  --font-label: var(--face-label);
+  --font-sans: var(--face-text);
+  --font-mono: var(--font-atkinson-mono), ui-monospace, monospace;
+  --font-hand: var(--font-caveat), "Comic Sans MS", cursive;
+
+  /* Gaps, smallest to largest. Works in every spacing utility: gap-item, mt-section, p-group... */
+  --spacing-pair: 0.375rem; /* a thing and its caption */
+  --spacing-item: clamp(0.75rem, 0.66rem + 0.4vw, 1rem); /* things in one list or row */
+  --spacing-group: clamp(1.25rem, 1rem + 1.1vw, 2rem); /* a heading and its content; padding in a panel */
+  --spacing-section: clamp(2.75rem, 2rem + 3.3vw, 5rem); /* one section and the next */
+  --spacing-gutter: clamp(1rem, 0.5rem + 2.2vw, 3rem); /* page edge */
+}
+
+/* Line height follows --size and not --fit, so switching set doesn't change the height of a line. */
+@utility type-display {
+  --size: clamp(2.75rem, 1.68rem + 4.55vw, 5.75rem);
+  margin-inline-start: var(--edge);
+  font-family: var(--face-display);
+  font-size: calc(var(--size) * var(--fit-display));
+  line-height: calc(var(--size) * 1.1);
+  font-weight: var(--bold);
+  letter-spacing: calc(var(--track) + var(--shift, 0em));
+  font-stretch: var(--wide);
+  font-variation-settings: var(--cut, var(--cut-large));
+  text-wrap: balance;
+}
+@utility type-title {
+  --size: clamp(2rem, 1.52rem + 2.1vw, 3.375rem);
+  margin-inline-start: var(--edge);
+  font-family: var(--face-display);
+  font-size: calc(var(--size) * var(--fit-display));
+  line-height: calc(var(--size) * 1.15);
+  font-weight: var(--bold);
+  letter-spacing: calc(var(--track) + var(--shift, 0em));
+  font-stretch: var(--wide);
+  font-variation-settings: var(--cut, var(--cut-large));
+  text-wrap: balance;
+}
+@utility type-section {
+  --size: clamp(1.375rem, 1.24rem + 0.57vw, 1.75rem);
+  font-family: var(--face-display);
+  font-size: calc(var(--size) * var(--fit-display));
+  line-height: calc(var(--size) * 1.3);
+  font-weight: var(--bold);
+  letter-spacing: calc(var(--track-small) + var(--shift, 0em));
+  font-stretch: var(--wide);
+  font-variation-settings: var(--cut, var(--cut-small));
+  text-wrap: balance;
+}
+@utility type-item {
+  font-family: var(--face-small);
+  font-size: calc(1.125rem * var(--fit-small));
+  line-height: 1.35;
+  font-weight: var(--bold-label);
+  font-stretch: var(--mid);
+}
+/* Buttons, tabs, navigation, form labels. */
+@utility type-label {
+  font-family: var(--face-label);
+  font-size: calc(0.9375rem * var(--fit-text));
+  line-height: 1.3;
+  font-weight: var(--bold-label);
+  font-stretch: var(--mid);
+}
+/* Table column heads: the narrow width, so more columns fit. */
+@utility type-column {
+  font-family: var(--face-label);
+  font-size: calc(0.875rem * var(--fit-column));
+  line-height: 1.3;
+  font-weight: 500;
+  font-stretch: var(--narrow);
+  white-space: nowrap;
+}
+@utility type-body {
+  font-family: var(--face-text);
+  word-spacing: var(--words);
+  font-size: calc(1rem * var(--fit-text));
+  line-height: 1.6;
+}
+@utility type-small {
+  font-family: var(--face-text);
+  word-spacing: var(--words);
+  font-size: calc(0.875rem * var(--fit-text));
+  line-height: 1.5;
+}
+/* The one number a panel is about. What it is out of goes after it in type-unit. */
+@utility type-figure {
+  --size: clamp(2.75rem, 2.14rem + 2.67vw, 4.5rem);
+  font-family: var(--face-display);
+  font-size: calc(var(--size) * var(--fit-display));
+  line-height: var(--size);
+  font-weight: var(--bold);
+  letter-spacing: var(--track);
+  font-stretch: var(--wide);
+  font-variation-settings: var(--cut-large);
+  white-space: nowrap;
+}
+@utility type-figure-inline {
+  font-family: var(--face-text);
+  font-size: calc(1.25rem * var(--fit-text));
+  line-height: 1.2;
+  font-weight: var(--bold-label);
+  font-stretch: var(--mid);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+@utility type-unit {
+  margin-inline-start: 0.2em;
+  color: var(--ink-3);
+  font-size: 0.42em;
+  letter-spacing: 0;
+  text-shadow: none;
+}
+@utility type-usn {
+  font-family: var(--face-usn);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+@utility type-code {
+  font-family: var(--font-mono);
+  font-size: 0.94em;
+  tab-size: 4;
+}
+/* A comfortable line: about 70 characters in every set. */
+@utility measure {
+  max-width: 34em;
+}
+
+/* Lit letters: the page title and a few big figures stand in the background's light, like smooth metal
+ * under a night sky. Add the class by name next to the role ("type-title type-lit"): the background
+ * engine looks for it and writes on that element where the light is (--light-x, --light-y: 0 to 1
+ * across the window), its colour (--light-color) and strength (--light-on). Without them it rests under
+ * a fixed quiet light.
+ *   fill    the light itself, pinned to the window and seen through the letters (background-clip: text),
+ *           so two titles in different places are lit differently
+ *   shadows the letter again, moved away from the light: first a highlight, then the body on top. What
+ *           stays uncovered is a thin edge of the light's colour, then of shine, on the lit side.
+ * Each one costs time on every write: a handful per page. Plain text inside only: a child that moves or
+ * fades on its own disappears. No text colour of its own. Off for READABLE, high contrast, forced
+ * colours, print and paper objects. */
+:root {
+  --lit-edge: #60656d;
+  --lit-body: rgb(20 22 26 / 0.8);
+  --lit-far: #101114;
+  --lit-flame: 36%, #16181d; /* how much flame colour, and what it is mixed into to stay readable */
+}
+:root[data-theme="dark"] {
+  --lit-edge: #fff;
+  --lit-body: rgb(196 194 190 / 0.74);
+  --lit-far: #98958f;
+  --lit-flame: 60%, #fff;
+}
+@utility type-lit {
+  @media screen and (forced-colors: none) and (prefers-contrast: no-preference) {
+    &:not([data-font="READABLE"] *, .paper-object *) {
+      --hair: max(0.5px, 0.009em);
+      --away-x: calc(clamp(-1, (0.35 - var(--light-x, 0.85)) * 3, 1) * var(--hair));
+      --away-y: calc(clamp(-1, (0.3 - var(--light-y, 0.1)) * 3, 1) * var(--hair));
+      --glow: max(var(--light-on, 0.4), var(--catch));
+      --reach: calc(0.75 + 0.5 * var(--glow));
+      --flame: color-mix(in oklab, var(--light-color, var(--pen-blue)) var(--lit-flame));
+      /* room for the tails of g and y, which would be cut off: only the box is painted */
+      padding-inline-end: 0.08em;
+      padding-block-end: 0.18em;
+      margin-block-end: -0.18em;
+      color: transparent;
+      background-image: radial-gradient(
+        circle at calc(var(--light-x, 0.85) * 100vw) calc(var(--light-y, 0.1) * 100vh),
+        var(--lit-edge),
+        var(--flame) calc(18vmax * var(--reach)),
+        var(--flame) calc(42vmax * var(--reach)),
+        var(--lit-far) calc(95vmax * var(--reach))
+      );
+      background-attachment: fixed;
+      background-clip: text;
+      text-shadow:
+        calc(var(--away-x) * 2) calc(var(--away-y) * 2) 0 var(--lit-body),
+        var(--away-x) var(--away-y) 0 color-mix(in srgb, var(--lit-edge) calc(50% + 50% * var(--glow)), transparent);
+    }
+  }
+}
+
+/* A title that answers the pointer: it catches the light (lit titles), and in ENGINEERED the hairlines
+ * also fill in, in READABLE it gets bolder. The spacing changes with the letters so the line never gets
+ * longer and nothing around it moves. Pressing settles it back. It also answers to a link, button or
+ * .group around it. For a title with a line of its own: "type-title type-stretch". */
+@property --catch {
+  syntax: "<number>"; /* typed, so it can fade instead of jumping */
+  inherits: true;
+  initial-value: 0;
+}
+@utility type-stretch {
+  @media (prefers-reduced-motion: no-preference) {
+    transition: var(--duration-slow) var(--ease-out);
+    transition-property: --catch, font-variation-settings, font-weight, letter-spacing;
+    &:is(:hover, :focus-visible, :is(a, button, .group):is(:hover, :focus-visible) *):not(:active, :active *) {
+      --catch: 1;
+      --cut: var(--hover-cut);
+      --shift: var(--hover-track);
+      font-weight: var(--hover-bold);
+    }
+  }
+}
+
+/* ═══════════════ Page grid ═══════════════
+ * <main class="page">: 12 columns between two gutters. Children fill the page width; `bleed` runs
+ * edge to edge. Inside, `cols` lines its children up on the same 12 columns: full width on a phone
+ * unless they say otherwise, e.g. "md:col-span-7". Add `page-wide` for tables. */
+:root {
+  --page: 72rem;
+}
+@utility page-wide {
+  --page: 90rem;
+}
+@utility page {
+  --col-gap: clamp(0.75rem, 0.5rem + 1.1vw, 1.5rem);
+  --edge: minmax(calc(var(--spacing-gutter) - var(--col-gap)), 1fr);
+  display: grid;
+  grid-template-columns:
+    [full-start] var(--edge)
+    [page-start] repeat(12, minmax(0, calc((var(--page) - 11 * var(--col-gap)) / 12)))
+    [page-end] var(--edge) [full-end];
+  align-content: start;
+  column-gap: var(--col-gap);
+  row-gap: var(--spacing-section);
+  :where(& > *) {
+    grid-column: page;
+  }
+}
+@utility bleed {
+  grid-column: full;
+}
+@utility cols {
+  display: grid;
+  grid-template-columns: subgrid;
+  row-gap: var(--spacing-group);
+  :where(& > *) {
+    grid-column: 1 / -1;
+  }
+}

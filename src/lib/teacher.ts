@@ -1,5 +1,5 @@
 import "server-only";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { db } from "./db";
 import { requireRole } from "./session";
 
@@ -10,8 +10,11 @@ export async function requireTeacher(next?: string) {
     where: { userId: session.userId },
     include: { subjects: { include: { subject: true } } },
   });
-  if (!teacher) redirect("/login");
-  const subjects = teacher.subjects.map((s) => s.subject).sort((a, b) => a.year - b.year);
+  if (!teacher) notFound(); // not /login: it sends a signed-in person straight back here, forever
+  const subjects =
+    session.role === "ADMIN"
+      ? await db.subject.findMany({ orderBy: { year: "asc" } })
+      : teacher.subjects.map((s) => s.subject).sort((a, b) => a.year - b.year);
   return { session, teacher, subjects };
 }
 

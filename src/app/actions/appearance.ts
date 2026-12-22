@@ -1,6 +1,6 @@
 "use server";
 import { cookies } from "next/headers";
-import { AppearanceInput, THEME_COOKIE } from "@/lib/appearance";
+import { AppearanceInput, DEVICE_KEYS, PALETTE_COOKIE, THEME_COOKIE } from "@/lib/appearance";
 import { asStudent } from "@/lib/db";
 import { hit, RULES } from "@/lib/rate-limit";
 import { getSession } from "@/lib/session";
@@ -15,11 +15,12 @@ export type SaveResult = { ok: true } | { ok: false; error: string };
  *   - the input must match the closed lists in AppearanceInput, or it's refused
  *   - WHO is saving comes from the session cookie, never from the request body,
  *     so there is no student id a caller could swap for a classmate's (IDOR)
- *   - themes (background, colours, pulses) are for students only: the role check
- *     is HERE on the server, so hiding the controls in the UI isn't the only guard
+ *   - who may change what is checked HERE on the server, so hiding the controls
+ *     in the UI isn't the only guard:
+ *       students everything; staff and signed-out visitors only DEVICE_KEYS
  *   - students write through the student database login: RLS lets the upsert
  *     touch only their own row
- *   - everyone else: light/dark only, kept in a cookie on their own device
+ *   - staff and guests: kept in httpOnly cookies on their own device
  */
 export async function saveAppearance(raw: unknown): Promise<SaveResult> {
   const parsed = AppearanceInput.safeParse(raw);
@@ -28,18 +29,23 @@ export async function saveAppearance(raw: unknown): Promise<SaveResult> {
   const session = await getSession();
 
   if (session?.role !== "STUDENT") {
-    if (Object.keys(input).some((k) => k !== "theme")) {
-      return { ok: false, error: "Backgrounds and colours are for student accounts." };
+    const allowed: readonly string[] = DEVICE_KEYS[session ? "staff" : "guest"];
+    if (Object.keys(input).some((k) => !allowed.includes(k))) {
+      return { ok: false, error: session ? "Only student accounts can change that." : "Sign in to change that." };
     }
-    if (input.theme) {
-      (await cookies()).set(THEME_COOKIE, input.theme, {
-        httpOnly: true, // only the server reads it; page scripts can't
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
-        maxAge: 60 * 60 * 24 * 365,
-      });
+    if (session && !hit(`appearance:${session.userId}`, RULES.appearance).ok) {
+      return { ok: false, error: "Too many changes at once. Wait a moment and try again." };
     }
+    const jar = await cookies();
+    const opts = {
+      httpOnly: true, // only the server reads it; page scripts can't
+      sameSite: "lax" as const,
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 365,
+    };
+    if (input.theme) jar.set(THEME_COOKIE, input.theme, opts);
+    if (input.palette) jar.set(PALETTE_COOKIE, input.palette, opts);
     return { ok: true };
   }
 

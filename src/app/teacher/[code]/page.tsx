@@ -28,7 +28,7 @@ export default async function ChooseYear({ params }: { params: Promise<{ code: s
         </Link>
       }
     >
-      <div className="grid w-full max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-4">
         {[1, 2, 3, 4].map((y) => {
           const offered = y === subject.year;
           const inner = (
@@ -48,7 +48,7 @@ export default async function ChooseYear({ params }: { params: Promise<{ code: s
               {inner}
             </Link>
           ) : (
-            <div key={y} aria-disabled className={cls}>
+            <div key={y} aria-disabled data-quiet className={cls}>
               {inner}
             </div>
           );

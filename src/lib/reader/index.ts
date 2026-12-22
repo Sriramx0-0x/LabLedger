@@ -5,7 +5,8 @@ import "server-only";
  *
  * Production: Document AI + Claude, both required to agree for an auto-accept.
  * Local dev without keys: a clearly-labelled dev reader so the flow can be
- * exercised. It never runs when a real reader is configured.
+ * exercised. It never runs when a real reader is configured, or in production:
+ * there, no reader means every photo goes to the teacher.
  */
 import { claudeConfigured, readWithClaude } from "./claude";
 import { DEFAULT_POLICY, decide, type Policy } from "./decide";
@@ -14,7 +15,7 @@ import type { Decision, Expected, ReaderFailure, Reading } from "./types";
 
 export type ReadResult = Decision & { readings: Reading[]; failures: ReaderFailure[] };
 
-export const usingDevReader = !documentAiConfigured && !claudeConfigured;
+export const usingDevReader = !documentAiConfigured && !claudeConfigured && process.env.NODE_ENV !== "production";
 
 /** How many real readers are switched on (Document AI and/or Claude). */
 export const configuredReaders = Number(documentAiConfigured) + Number(claudeConfigured);
@@ -52,12 +53,13 @@ export async function readSheet(
     names.push("claude");
   }
   if (usingDevReader) {
-    const hint = process.env.NODE_ENV === "production" ? "accept" : (devHint ?? "accept");
-    const dev = devReading(exp, hint);
+    const dev = devReading(exp, devHint);
     // "review" simulates two readers that disagree, so the whole review path can be exercised locally.
-    const readings = hint === "review" ? [dev, devReading(exp, "review-b")] : [dev];
+    const readings = devHint === "review" ? [dev, devReading(exp, "review-b")] : [dev];
     return { ...decide(readings, [], exp, { ...pol, requiredReaders: readings.length }), readings, failures: [] };
   }
+
+  if (!jobs.length) throw new Error("No mark reader is configured"); // the upload route sends it to the teacher
 
   const settled = await Promise.allSettled(jobs);
   const readings: Reading[] = [];

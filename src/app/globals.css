@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "../styles/tokens.css";
+@import "../styles/type.css";
 @import "../styles/animations.css";
 /* Tests hold no app classes. Scanning them made every saved screenshot trigger a CSS rebuild + full page reload in dev. */
 @source not "../../tests";
@@ -26,18 +27,12 @@
   --color-tier-avg: var(--tier-avg);
   --color-tier-good: var(--tier-good);
 
-  --font-display: var(--font-atkinson), system-ui, sans-serif;
-  --font-sans: var(--font-atkinson), system-ui, sans-serif;
-  --font-hand: var(--font-caveat), "Comic Sans MS", cursive;
-  --font-mono: var(--font-atkinson-mono), ui-monospace, monospace;
-
   /* Soft, layered depth for cards and raised controls (replaces the old hard ink offsets). */
   --shadow-card:
     0 1px 2px rgb(var(--shadow-rgb) / 0.05), 0 1px 1px rgb(var(--shadow-rgb) / 0.03), 0 8px 24px -12px rgb(var(--shadow-rgb) / 0.12);
   --shadow-card-hover:
     0 1px 2px rgb(var(--shadow-rgb) / 0.06), 0 4px 8px -2px rgb(var(--shadow-rgb) / 0.06), 0 16px 32px -12px rgb(var(--shadow-rgb) / 0.18);
   --color-rule-strong: var(--rule-strong);
-  --font-heading: var(--font-display);
 
   /* shadcn semantic aliases */
   --color-background: var(--background);
@@ -69,6 +64,14 @@
   --ease-expo: var(--ease-expo);
 }
 
+/* Corners the person picked: every radius above is a multiple of this one. */
+:root[data-corners="SHARP"] {
+  --radius: 0.1875rem;
+}
+:root[data-corners="ROUND"] {
+  --radius: 1.125rem;
+}
+
 @layer base {
   * {
     @apply border-border;
@@ -80,19 +83,40 @@
     transition: background-color var(--duration-slow) var(--ease-out);
   }
   body {
-    @apply bg-paper text-ink font-sans antialiased;
+    @apply type-body text-ink antialiased; /* no background: html has it, and the desk lies between the two */
     min-height: 100dvh;
-    text-rendering: optimizeLegibility;
+    font-synthesis: none; /* never fake a bold the face does not have */
+    /* real letter widths: without this a 1x screen rounds each letter to whole pixels and words run together */
+    text-rendering: geometricPrecision;
+  }
+  /* browsers reset these two on form controls, so buttons would miss the line above and the set's word space */
+  button,
+  input,
+  select,
+  textarea {
+    text-rendering: inherit;
+    word-spacing: inherit;
   }
   h1,
   h2,
   h3 {
-    font-family: var(--font-display);
-    letter-spacing: -0.01em;
+    font-family: var(--face-display);
+    font-stretch: var(--mid);
+    letter-spacing: var(--track-small);
     text-wrap: balance;
+  }
+  /* Marks line up under each other in every table without asking. */
+  table {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  th {
+    font-weight: inherit; /* browsers force bold on column heads */
   }
   p {
     text-wrap: pretty;
+  }
+  pre {
+    overflow-x: auto; /* a long line of code scrolls instead of widening the page */
   }
   ::selection {
     background: color-mix(in oklab, var(--marker) 70%, transparent);
@@ -103,50 +127,12 @@
   :focus-visible {
     outline: 2px solid var(--pen-blue);
     outline-offset: 2px;
-    border-radius: 6px;
-  }
-}
-
-/* A small label in sentence case. (It used to be tracked capitals, a template look;
- * the name stays so old call sites keep working while they're cleaned up.) */
-@utility eyebrow {
-  font-family: var(--font-sans);
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  font-weight: 600;
-}
-
-@keyframes ribbon-drop {
-  from {
-    transform: translateY(-80px);
-  }
-  to {
-    transform: translateY(0);
+    border-radius: var(--radius-md);
   }
 }
 
 html[data-ledger-opened] .app-loader {
   display: none;
-}
-
-/* Cursor spotlight: the blue copy of the grid shows only in a circle round the mouse. */
-.backdrop-hot {
-  --mx: -999px;
-  --my: -999px;
-  mask-image: radial-gradient(180px circle at var(--mx) var(--my), #000, transparent);
-}
-
-/* The squares backdrop steps back when anything is focused or a dialog is open.
- * Dimmed, not blurred: a CSS blur on a canvas that redraws every frame is costly. */
-.backdrop-plane {
-  transition: opacity var(--duration-slow) var(--ease-out);
-}
-html:has(main :focus-visible) .backdrop-plane,
-html:has(main input:focus) .backdrop-plane,
-html:has(main [data-focus-zone]:focus-within) .backdrop-plane,
-html:has([data-state="open"][role="dialog"]:not([data-personalize])) .backdrop-plane,
-html:has([data-open][role="dialog"]:not([data-personalize])) .backdrop-plane {
-  opacity: 0.35;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -172,7 +158,4 @@ html:has([data-open][role="dialog"]:not([data-personalize])) .backdrop-plane {
 html[data-spotlight] :is(main, main :has([data-spotlight-target])) > :not([data-spotlight-target], :has([data-spotlight-target])) {
   filter: blur(4px);
   opacity: 0.45;
-}
-html[data-spotlight] .backdrop-plane {
-  opacity: 0.35;
 }

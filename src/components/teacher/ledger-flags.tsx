@@ -48,15 +48,20 @@ function Pill({ kind }: { kind: keyof typeof PILL }) {
   );
 }
 
-/** `withOk`: say "On track" when nothing else applies (the sheet does; the busy table doesn't). */
+/**
+ * `withOk` (the student sheet): every status, and "On track" when nothing else applies.
+ * Without it (the busy ledger table): only what needs the teacher to act, marks to check
+ * and needs help. Low attendance is already the red percentage in its own column, and
+ * "Excellent" is already the green cells, so repeating them on every row was noise.
+ */
 export function StatusPills({ flags, withOk = false }: { flags: Flags; withOk?: boolean }) {
   const any = flags.help || flags.lowAtt || flags.check;
   return (
     <>
       {flags.check && <Pill kind="check" />}
       {flags.help && <Pill kind="help" />}
-      {flags.lowAtt && <Pill kind="lowAtt" />}
-      {!flags.help && !flags.lowAtt && flags.top && <Pill kind="top" />}
+      {withOk && flags.lowAtt && <Pill kind="lowAtt" />}
+      {withOk && !flags.help && !flags.lowAtt && flags.top && <Pill kind="top" />}
       {withOk && !any && !flags.top && <Pill kind="ok" />}
     </>
   );

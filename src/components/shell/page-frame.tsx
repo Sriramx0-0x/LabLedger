@@ -40,7 +40,7 @@ export function PageFrame({
       >
         <div className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-4 sm:mb-10">
           <div className="min-w-0">
-            <h1 className="text-[clamp(2rem,1.5rem+2vw,2.75rem)] leading-[1.1] font-bold text-ink">{title}</h1>
+            <h1 className="gilt text-[clamp(2rem,1.5rem+2vw,2.75rem)] leading-[1.1] font-bold text-ink">{title}</h1>
             {lead && <p className="mt-2 max-w-[60ch] text-base text-ink-2 sm:text-lg">{lead}</p>}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}

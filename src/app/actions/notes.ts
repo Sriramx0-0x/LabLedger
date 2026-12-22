@@ -1,6 +1,6 @@
 "use server";
 import { z } from "zod";
-import { asStudent, type StudentTx } from "@/lib/db";
+import { asStudent, type Tx } from "@/lib/db";
 import { hit, RULES } from "@/lib/rate-limit";
 import { requireRole } from "@/lib/session";
 import { Id, IsoDate } from "@/lib/validation";
@@ -11,7 +11,7 @@ const NoteInput = z.object({
 });
 
 /** Run as the signed-in student's database role: RLS limits every query to their own rows. */
-async function withStudent<T>(fn: (tx: StudentTx, student: { id: string }) => Promise<T>) {
+async function withStudent<T>(fn: (tx: Tx, student: { id: string }) => Promise<T>) {
   const session = await requireRole("STUDENT");
   return asStudent(session.userId, async (tx) => {
     const student = await tx.student.findUnique({ where: { userId: session.userId }, select: { id: true } });

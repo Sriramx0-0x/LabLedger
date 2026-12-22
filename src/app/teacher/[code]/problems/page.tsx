@@ -35,7 +35,7 @@ export default async function ProblemsPage({ params }: { params: Promise<{ code:
       lead={`The C problem for each lab of ${subject.name}. Students see one only after you publish it.`}
       actions={<ProblemImport subjectId={subject.id} />}
     >
-      <ul className="max-w-4xl divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-paper-light">
+      <ul className="divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-paper-light">
         {Array.from({ length: subject.labCount }, (_, i) => i + 1).map((lab) => {
           const p = byLab.get(lab);
           const hidden = p?.tests.filter((t) => !t.visible).length ?? 0;
@@ -60,15 +60,8 @@ export default async function ProblemsPage({ params }: { params: Promise<{ code:
                       {shown} {shown === 1 ? "example" : "examples"}, {hidden} hidden
                     </span>
                     <span className="text-sm text-ink-2">{p._count.submissions} submits</span>
-                    <span
-                      className={
-                        p.published
-                          ? "rounded-md bg-moss/15 px-2 py-0.5 text-sm font-semibold text-moss"
-                          : "rounded-md bg-paper-deep px-2 py-0.5 text-sm font-semibold text-ink-2"
-                      }
-                    >
-                      {p.published ? "Published" : "Draft"}
-                    </span>
+                    {/* published is the normal state; only drafts are called out */}
+                    {!p.published && <span className="text-sm font-semibold text-ink">Draft, students can't see it</span>}
                   </>
                 )}
               </Link>
@@ -77,7 +70,7 @@ export default async function ProblemsPage({ params }: { params: Promise<{ code:
         })}
       </ul>
 
-      <details className="mt-8 max-w-4xl rounded-lg border border-rule bg-paper-light p-5">
+      <details className="mt-8 rounded-lg border border-rule bg-paper-light p-5">
         <summary className="cursor-pointer font-semibold">What the import file looks like</summary>
         <p className="mt-2 text-ink-2">
           A JSON file for one subject. Importing replaces the problems for the labs it lists and leaves the others alone. If anything in it

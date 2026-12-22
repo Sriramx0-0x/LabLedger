@@ -11,7 +11,9 @@ export function LabTable({ rows, maxMark }: { rows: (EntryLike & { live: boolean
         <span className="text-sm text-ink-2">out of {maxMark}</span>
       </div>
       <div className="overflow-hidden rounded-lg border border-rule bg-paper-light">
-        <div className="overflow-x-auto" data-lenis-prevent>
+        {/* no data-lenis-prevent here: Lenis gives such elements overscroll-behavior: contain, which trapped
+            the mouse wheel over the table (it scrolls sideways only, and Lenis already leaves sideways to the browser) */}
+        <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-sm">
             <thead className="bg-paper-deep">
               <tr className="border-b border-rule text-left text-sm font-semibold text-ink-2">

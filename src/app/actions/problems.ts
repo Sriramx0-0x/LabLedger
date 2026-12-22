@@ -10,8 +10,9 @@
  */
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { audit } from "@/lib/audit";
 import { AuthzError, teacherSubject } from "@/lib/authz";
-import { db } from "@/lib/db";
+import { db, type Tx } from "@/lib/db";
 import { ProblemFile, ProblemInput } from "@/lib/problems";
 import { hit, RULES } from "@/lib/rate-limit";
 import { DEFAULT_RUBRIC, gradeTest, mistakeText } from "@/lib/runner/judge";
@@ -19,8 +20,6 @@ import { runC } from "@/lib/runner/podman";
 import { Id } from "@/lib/validation";
 
 export type ProblemSaveResult = { ok: true; message: string } | { ok: false; error: string };
-
-type Tx = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 
 async function writeProblem(tx: Tx, subjectId: string, teacherId: string, p: ProblemInput) {
   const fields = {
@@ -78,15 +77,16 @@ export async function saveProblem(subjectIdRaw: unknown, raw: unknown): Promise<
     if (p.labNumber > subject.labCount) return { ok: false, error: `${subject.name} has ${subject.labCount} labs.` };
     await db.$transaction(async (tx) => {
       const problem = await writeProblem(tx, subject.id, teacher.id, p);
-      await tx.auditEvent.create({
-        data: {
+      await audit(
+        {
           actorUserId: session.userId,
           action: "PROBLEM_SAVE",
           targetType: "LabProblem",
           targetId: problem.id,
           reason: `Lab ${p.labNumber}`,
         },
-      });
+        tx,
+      );
     });
     revalidatePath(`/teacher/${subject.code.toLowerCase()}/problems`);
     return { ok: true, message: p.published ? `Lab ${p.labNumber} saved and published.` : `Lab ${p.labNumber} saved as a draft.` };
@@ -134,15 +134,16 @@ export async function importProblems(subjectIdRaw: unknown, fileText: unknown): 
     // all or nothing
     await db.$transaction(async (tx) => {
       for (const p of file.problems) await writeProblem(tx, subject.id, teacher.id, p);
-      await tx.auditEvent.create({
-        data: {
+      await audit(
+        {
           actorUserId: session.userId,
           action: "PROBLEM_IMPORT",
           targetType: "Subject",
           targetId: subject.id,
           reason: `Labs ${labs.join(", ")}`,
         },
-      });
+        tx,
+      );
     });
     revalidatePath(`/teacher/${subject.code.toLowerCase()}/problems`);
     return { ok: true, message: `Imported ${labs.length} ${labs.length === 1 ? "problem" : "problems"} (labs ${labs.join(", ")}).` };

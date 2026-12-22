@@ -5,16 +5,26 @@
  * averaged number per lab (computed server-side). No classmate's mark, name or
  * rank reaches the student's browser.
  */
-import { ArrowDown, ArrowUp, Minus } from "@phosphor-icons/react";
-import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { ArrowCounterClockwise, ArrowDown, ArrowUp, Minus } from "@phosphor-icons/react";
+import { motion, useReducedMotion } from "framer-motion";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { fmt, TIER_COLOR, tierFor } from "@/lib/marks";
 import { cn } from "@/lib/utils";
+import { ChartIntro } from "./chart-intro";
+
+/**
+ * Played every time someone enters the site (a new tab, a reload, signing in), but
+ * not again when they move around inside the app and come back to their page.
+ * A module variable does exactly that: it lives as long as the loaded page, and a
+ * fresh page load starts it again at false. (sessionStorage would survive reloads.)
+ * The Replay button plays it on demand.
+ */
+let introPlayed = false;
 
 type Point = { lab: string; labNumber: number; you: number | null; cls: number | null; present: boolean; live: boolean };
 
-const AXIS = { fill: "var(--ink-2)", fontSize: 12, fontFamily: "var(--font-jetbrains)" };
+const AXIS = { fill: "var(--ink-2)", fontSize: 12, fontFamily: "var(--font-mono)" };
 
 export function ProgressChart({
   mine,
@@ -24,6 +34,8 @@ export function ProgressChart({
   subject,
   who,
   embedded = false,
+  intro = false,
+  figures = true,
 }: {
   mine: { labNumber: number; score: number | null; present: boolean }[];
   classAvg: { labNumber: number; avg: number | null; live: boolean }[];
@@ -34,6 +46,10 @@ export function ProgressChart({
   who?: string;
   /** Inside another panel: no card frame of its own. */
   embedded?: boolean;
+  /** Student home only: open with the 3D ribbons that fold flat into this chart. */
+  intro?: boolean;
+  /** The average / class / difference chips. Off where the page already shows those numbers. */
+  figures?: boolean;
 }) {
   const first = who?.split(/\s+/)[0];
   const [compact, setCompact] = useState(false);
@@ -44,20 +60,54 @@ export function ProgressChart({
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
   }, []);
-  const data: Point[] = classAvg.map((c) => {
-    const m = mine.find((x) => x.labNumber === c.labNumber);
-    return {
-      lab: `Lab ${c.labNumber}`,
-      labNumber: c.labNumber,
-      you: m?.score ?? null,
-      cls: c.avg,
-      present: m?.present ?? false,
-      live: c.live,
-    };
-  });
+  const data: Point[] = useMemo(
+    () =>
+      classAvg.map((c) => {
+        const m = mine.find((x) => x.labNumber === c.labNumber);
+        return {
+          lab: `Lab ${c.labNumber}`,
+          labNumber: c.labNumber,
+          you: m?.score ?? null,
+          cls: c.avg,
+          present: m?.present ?? false,
+          live: c.live,
+        };
+      }),
+    [classAvg, mine],
+  );
   const clsVals = data.map((d) => d.cls).filter((v): v is number => v != null);
   const classAverage = clsVals.length ? clsVals.reduce((a, b) => a + b, 0) / clsVals.length : null;
   const diff = yourAverage != null && classAverage != null ? yourAverage - classAverage : null;
+  /* ---- the 3D → 2D opening (student home only) ----
+   * "off": just the chart. "run": the chart is drawn but hidden while the intro
+   * canvas plays on top of it (the intro measures the chart to land on it).
+   * "done": the canvas hands over and the chart fades in, without its own draw-on
+   * animation (the intro already did that job). */
+  const reduced = useReducedMotion();
+  const [phase, setPhase] = useState<"off" | "run" | "done">("off");
+  const box = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const play = useCallback(() => {
+    if (bar.current) bar.current.style.transform = "scaleX(0)";
+    setPhase("run");
+  }, []);
+  // decided before the first paint, so the chart never flashes up and then vanishes
+  // biome-ignore lint/correctness/useExhaustiveDependencies: decided once, on mount (a later change of props mustn't replay it)
+  useLayoutEffect(() => {
+    if (!intro || reduced || data.length === 0) return;
+    // marked as played only once it has really finished or been skipped (onIntroDone): right
+    // after signing in the page mounts this chart twice, and the first mount must not use it up
+    if (!introPlayed) setPhase("run");
+  }, []);
+  const introYou = useMemo(() => data.map((d) => (d.present ? d.you : null)), [data]);
+  const introCls = useMemo(() => data.map((d) => d.cls), [data]);
+  const dotColors = useMemo(() => introYou.flatMap((v) => (v == null ? [] : [TIER_COLOR[tierFor(v, maxMark)]])), [introYou, maxMark]);
+  const onIntroDone = useCallback(() => {
+    introPlayed = true;
+    setPhase("done");
+  }, []);
+  const animateLines = phase === "off";
+
   const bands: [number, number, string][] = [
     [0, 0.4, "poor"],
     [0.4, 0.55, "low"],
@@ -67,39 +117,77 @@ export function ProgressChart({
   ];
 
   return (
-    <div className={cn(!embedded && "rounded-lg border border-rule bg-paper-light p-5 sm:p-8")}>
+    <div className={cn("relative", !embedded && "overflow-hidden rounded-lg border border-rule bg-paper-light p-5 sm:p-8")}>
+      {intro && (
+        // how far the opening has played; fades once the chart has taken over
+        <div
+          aria-hidden
+          className={cn(
+            "absolute inset-x-0 top-0 h-[3px] bg-paper-deep transition-opacity duration-700",
+            phase === "run" ? "opacity-100" : "opacity-0 delay-500",
+          )}
+        >
+          <div ref={bar} className="h-full origin-left bg-pen" style={{ transform: "scaleX(0)" }} />
+        </div>
+      )}
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-[clamp(1.5rem,1.2rem+1.2vw,2rem)] leading-tight font-bold">{subject}, lab by lab</h2>
+          <h2 className="text-2xl leading-tight font-bold">Marks by lab</h2>
           <p className="mt-1 text-[0.9375rem] text-ink-2">
-            {first ? `${first}'s` : "Your"} mark in each lab, with the class average as a dashed line.
+            {subject}. {first ? `${first}'s` : "Your"} mark in each lab against the class average.
           </p>
         </div>
-        <dl className="flex flex-wrap gap-3">
-          <Chip label={who ? "Their average" : "Your average"} value={fmt(yourAverage)} color={TIER_COLOR[tierFor(yourAverage, maxMark)]} />
-          <Chip label="Class average" value={fmt(classAverage)} color="var(--ink-3)" dashed />
-          {diff != null && (
-            <div
-              className={cn(
-                "flex items-center gap-2 rounded-lg border border-rule px-3.5 py-2",
-                diff > 0.15
-                  ? "bg-[color-mix(in_oklab,var(--moss)_18%,var(--paper-light))]"
-                  : diff < -0.15
-                    ? "bg-[color-mix(in_oklab,var(--pen-red)_14%,var(--paper-light))]"
-                    : "bg-paper",
+        <dl className="flex flex-wrap items-center gap-3">
+          {figures && (
+            <>
+              <Chip
+                label={who ? "Their average" : "Your average"}
+                value={fmt(yourAverage)}
+                color={TIER_COLOR[tierFor(yourAverage, maxMark)]}
+              />
+              <Chip label="Class average" value={fmt(classAverage)} color="var(--ink-3)" dashed />
+              {diff != null && (
+                <div
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg border border-rule px-3.5 py-2",
+                    diff > 0.15
+                      ? "bg-[color-mix(in_oklab,var(--moss)_18%,var(--paper-light))]"
+                      : diff < -0.15
+                        ? "bg-[color-mix(in_oklab,var(--pen-red)_14%,var(--paper-light))]"
+                        : "bg-paper",
+                  )}
+                >
+                  {diff > 0.15 ? (
+                    <ArrowUp weight="bold" className="text-moss" />
+                  ) : diff < -0.15 ? (
+                    <ArrowDown weight="bold" className="text-redpen" />
+                  ) : (
+                    <Minus weight="bold" />
+                  )}
+                  <span className="text-sm font-semibold">
+                    {Math.abs(diff) <= 0.15
+                      ? "Level with the class"
+                      : `${Math.abs(diff).toFixed(1)} ${diff > 0 ? "above" : "below"} the class`}
+                  </span>
+                </div>
               )}
+            </>
+          )}
+          {/* hidden by CSS, not left out: the server can't know who prefers less motion, and its page must match the browser's */}
+          {intro && data.length > 0 && (
+            <button
+              type="button"
+              onClick={phase === "run" ? onIntroDone : play}
+              className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-ink-2 transition-colors hover:bg-paper-deep hover:text-ink motion-reduce:hidden"
             >
-              {diff > 0.15 ? (
-                <ArrowUp weight="bold" className="text-moss" />
-              ) : diff < -0.15 ? (
-                <ArrowDown weight="bold" className="text-redpen" />
+              {phase === "run" ? (
+                "Skip"
               ) : (
-                <Minus weight="bold" />
+                <>
+                  <ArrowCounterClockwise weight="bold" className="size-4" /> Replay
+                </>
               )}
-              <span className="text-sm font-semibold">
-                {Math.abs(diff) <= 0.15 ? "Level with the class" : `${Math.abs(diff).toFixed(1)} ${diff > 0 ? "above" : "below"} the class`}
-              </span>
-            </div>
+            </button>
           )}
         </dl>
       </div>
@@ -110,84 +198,92 @@ export function ProgressChart({
         </p>
       ) : (
         <motion.div
-          className="mt-6 h-[clamp(300px,46vh,460px)] w-full"
+          ref={box}
+          className="relative mt-6 h-[clamp(300px,46vh,460px)] w-full"
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.2 }}
+          transition={{ duration: phase === "off" ? 0.6 : 0, delay: phase === "off" ? 0.2 : 0 }}
           role="img"
           aria-label={`Line chart of ${who ? `${who}'s` : "your"} score in each lab compared with the class average. ${data
             .map((d) => `${d.lab}: ${first ?? "you"} ${d.present ? fmt(d.you) : "absent"}, class ${fmt(d.cls)}`)
             .join("; ")}.`}
         >
-          <ResponsiveContainer>
-            <ComposedChart data={data} margin={{ top: 12, right: 18, bottom: 4, left: -12 }} accessibilityLayer>
-              <defs>
-                <linearGradient id="youFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--pen-blue)" stopOpacity={0.22} />
-                  <stop offset="100%" stopColor="var(--pen-blue)" stopOpacity={0.02} />
-                </linearGradient>
-              </defs>
-              {bands.map(([a, b, t]) => (
-                <ReferenceArea
-                  key={t}
-                  y1={a * maxMark}
-                  y2={b * maxMark}
-                  fill={TIER_COLOR[t as keyof typeof TIER_COLOR]}
-                  fillOpacity={0.07}
-                  stroke="none"
-                  ifOverflow="hidden"
+          {phase === "run" && (
+            <ChartIntro host={box} you={introYou} cls={introCls} dotColors={dotColors} maxMark={maxMark} bar={bar} onDone={onIntroDone} />
+          )}
+          <div className={cn("size-full transition-opacity duration-500", phase === "run" ? "opacity-0" : "opacity-100")}>
+            <ResponsiveContainer>
+              <ComposedChart data={data} margin={{ top: 12, right: 18, bottom: 4, left: -12 }} accessibilityLayer>
+                <defs>
+                  <linearGradient id="youFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--pen-blue)" stopOpacity={0.12} />
+                    <stop offset="100%" stopColor="var(--pen-blue)" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                {bands.map(([a, b, t]) => (
+                  <ReferenceArea
+                    key={t}
+                    y1={a * maxMark}
+                    y2={b * maxMark}
+                    fill={TIER_COLOR[t as keyof typeof TIER_COLOR]}
+                    fillOpacity={0.07}
+                    stroke="none"
+                    ifOverflow="hidden"
+                  />
+                ))}
+                <CartesianGrid stroke="var(--rule)" strokeDasharray="2 6" vertical={false} />
+                <XAxis
+                  dataKey="lab"
+                  tick={AXIS}
+                  interval={0}
+                  tickFormatter={(v: string) => (compact ? v.replace("Lab ", "L") : v)}
+                  axisLine={{ stroke: "var(--rule-strong)", strokeWidth: 1 }}
+                  tickLine={false}
+                  dy={6}
                 />
-              ))}
-              <CartesianGrid stroke="var(--rule)" strokeDasharray="2 6" vertical={false} />
-              <XAxis
-                dataKey="lab"
-                tick={AXIS}
-                interval={0}
-                tickFormatter={(v: string) => (compact ? v.replace("Lab ", "L") : v)}
-                axisLine={{ stroke: "var(--rule-strong)", strokeWidth: 1 }}
-                tickLine={false}
-                dy={6}
-              />
-              <YAxis
-                domain={[0, maxMark]}
-                ticks={Array.from({ length: maxMark + 1 }, (_, i) => i)}
-                tick={AXIS}
-                axisLine={false}
-                tickLine={false}
-              />
-              <Tooltip
-                content={<Tip maxMark={maxMark} who={first} />}
-                cursor={{ stroke: "var(--ink-3)", strokeWidth: 1, strokeDasharray: "3 4" }}
-                wrapperStyle={{ outline: "none" }}
-              />
-              <Line
-                type="monotone"
-                dataKey="cls"
-                name="Class average"
-                stroke="var(--ink-3)"
-                strokeWidth={1.75}
-                strokeDasharray="5 5"
-                dot={false}
-                activeDot={{ r: 4, fill: "var(--paper-light)", stroke: "var(--ink-3)", strokeWidth: 2 }}
-                connectNulls
-                animationDuration={1200}
-              />
-              <Area
-                type="monotone"
-                dataKey="you"
-                name={first ?? "You"}
-                stroke="var(--pen-blue)"
-                strokeWidth={2.5}
-                fill="url(#youFill)"
-                connectNulls
-                animationDuration={1500}
-                dot={(p: { cx?: number; cy?: number; payload?: Point; index?: number }) => (
-                  <ScoreDot key={p.index} cx={p.cx} cy={p.cy} value={p.payload?.you ?? null} maxMark={maxMark} />
-                )}
-                activeDot={{ r: 7, stroke: "var(--paper-light)", strokeWidth: 2.5, fill: "var(--pen-blue)" }}
-              />
-            </ComposedChart>
-          </ResponsiveContainer>
+                <YAxis
+                  domain={[0, maxMark]}
+                  ticks={Array.from({ length: maxMark + 1 }, (_, i) => i)}
+                  tick={AXIS}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  content={<Tip maxMark={maxMark} who={first} />}
+                  cursor={{ stroke: "var(--ink-3)", strokeWidth: 1, strokeDasharray: "3 4" }}
+                  wrapperStyle={{ outline: "none" }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="cls"
+                  name="Class average"
+                  stroke="var(--ink-3)"
+                  strokeWidth={1.75}
+                  strokeDasharray="5 5"
+                  dot={false}
+                  activeDot={{ r: 4, fill: "var(--paper-light)", stroke: "var(--ink-3)", strokeWidth: 2 }}
+                  connectNulls
+                  isAnimationActive={animateLines}
+                  animationDuration={1200}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="you"
+                  name={first ?? "You"}
+                  stroke="var(--pen-blue)"
+                  strokeWidth={2.5}
+                  fill="url(#youFill)"
+                  connectNulls
+                  isAnimationActive={animateLines}
+                  animationDuration={1500}
+                  dot={(p: { cx?: number; cy?: number; payload?: Point; index?: number }) => (
+                    <ScoreDot key={p.index} cx={p.cx} cy={p.cy} value={p.payload?.you ?? null} maxMark={maxMark} />
+                  )}
+                  activeDot={{ r: 7, stroke: "var(--paper-light)", strokeWidth: 2.5, fill: "var(--pen-blue)" }}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
         </motion.div>
       )}
 
@@ -198,9 +294,6 @@ export function ProgressChart({
         <span className="flex items-center gap-2">
           <span className="w-6 border-t-[2.5px] border-dashed border-ink-3" /> class average (everyone in {who ? "the" : "your"} batch,
           averaged)
-        </span>
-        <span className="flex items-center gap-2">
-          <span className="h-2.5 w-16 rounded-full opacity-60" style={{ background: "var(--grad-performance)" }} /> score bands
         </span>
       </div>
     </div>

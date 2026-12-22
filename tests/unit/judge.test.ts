@@ -40,6 +40,11 @@ describe("parseRunnerOutput", () => {
     expect(r?.tests[0]?.stdout).toBe(forged);
   });
 
+  it("only the first compile line counts: student code hasn't run yet when it is written", () => {
+    const r = parseRunnerOutput(`COMPILE ok \nCOMPILE fail ${b64("what the program read")}\nTEST 000 0  \n`);
+    expect(r).toMatchObject({ compiled: true, compileLog: "" });
+  });
+
   it("ignores junk and odd names; no COMPILE line means no result", () => {
     expect(parseRunnerOutput("hello\nTEST ../x 0 aa\n")).toBeNull();
     const r = parseRunnerOutput("COMPILE fail \nTEST 0000 0 x\nTEST abc 0 x\n");

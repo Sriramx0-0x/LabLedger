@@ -25,9 +25,5 @@ export function MotionRoot({ children }: { children: ReactNode }) {
     document.documentElement.dataset.hydrated = "";
   }, []);
 
-  return (
-    <MotionConfig reducedMotion="user">
-      <div className="relative z-10">{children}</div>
-    </MotionConfig>
-  );
+  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
 }

@@ -38,6 +38,12 @@ export function BatchPicker({
                 <span className="text-sm font-semibold text-ink-2 group-hover:text-pen">Batch {b.number}</span>
                 {/* wraps "average" under the figure on narrow phones instead of spilling into the next batch */}
                 <span className="flex flex-wrap items-baseline gap-x-1 text-2xl font-bold tabular-nums">
+                  {/* one square of the batch's score-band colour, like the squares on the grid */}
+                  <i
+                    aria-hidden
+                    className="mr-1 inline-block size-3 self-center rounded-[2px]"
+                    style={{ background: TIER_COLOR[tierFor(b.average, maxMark)] }}
+                  />
                   {fmt(b.average)}
                   <span className="text-sm font-normal text-ink-3">average</span>
                 </span>
@@ -54,11 +60,6 @@ export function BatchPicker({
                     <Broadcast weight="bold" aria-hidden /> Lab {b.liveLab} is on
                   </span>
                 )}
-                <span
-                  aria-hidden
-                  className="absolute inset-x-0 bottom-0 h-1.5"
-                  style={{ background: TIER_COLOR[tierFor(b.average, maxMark)] }}
-                />
               </Link>
             ))}
           </div>

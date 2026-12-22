@@ -5,8 +5,8 @@ import { tokenFor } from "@/lib/qr-token";
 import { IdParams, parseOr400 } from "@/lib/validation";
 
 /**
- * Teacher QR screen polls this every few seconds for the roster. The QR token
- * is fixed for the whole session; only End lab closes the lab.
+ * Teacher QR screen polls this every few seconds for the roster and the current code
+ * (it changes every 60 s). Only End lab closes the lab.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const p = parseOr400(IdParams, await params);
@@ -21,7 +21,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   }
   if (s.status !== "OPEN") return NextResponse.json({ status: "CLOSED" });
 
-  await db.labSession.update({ where: { id }, data: { lastHeartbeat: new Date() } });
+  const { secret } = await db.labSession.update({ where: { id }, data: { lastHeartbeat: new Date() }, select: { secret: true } });
 
   const [students, entries] = await Promise.all([
     db.student.findMany({ where: { batchId: s.batchId }, orderBy: { usn: "asc" }, select: { id: true, usn: true, name: true } }),
@@ -43,8 +43,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     };
   });
 
-  const { token, changesAt } = tokenFor(s.secret); // the code changes every 60 s
+  const { token, changesAt } = tokenFor(secret);
   // "ms until it changes", not a timestamp: the projector PC's clock may not match the server's
   const changesInMs = changesAt - Date.now();
-  return NextResponse.json({ status: "OPEN", token, changesInMs, roster }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ status: "OPEN", token, changesInMs, roster });
 }

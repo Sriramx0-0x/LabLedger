@@ -18,16 +18,24 @@ GRANT SELECT ON "Subject", "Section", "Batch", "LabProgram", "LabSlot" TO labled
 
 -- the app (teacher + system paths)
 GRANT SELECT ON "User", "Teacher", "TeacherSubject", "Student" TO labledger_app;
--- column-level grant: the app may bump sessionVersion (sign out) and NOTHING else on User
--- (it can't change a role, a name or a password hash)
-GRANT UPDATE ("sessionVersion") ON "User" TO labledger_app;
+-- column-level grant: sign out, and change a password (only the signed-in person's own: see the
+-- trigger in audit.sql). Never a role, a name or a login.
+GRANT UPDATE ("sessionVersion", "passwordHash", "mustChangePassword") ON "User" TO labledger_app;
 GRANT SELECT, INSERT, UPDATE ON "LabSession", "LabEntry" TO labledger_app;
 GRANT SELECT, UPDATE ON "Sheet" TO labledger_app; -- teachers review sheets; only students create them
 GRANT SELECT, INSERT ON "MarkEdit", "AuditEvent" TO labledger_app; -- insert-only: history can't be rewritten
 
 -- students: their own rows only (RLS below decides which rows)
-GRANT SELECT ON "Student", "LabSession" TO labledger_student;
-GRANT SELECT, INSERT, UPDATE ON "LabEntry", "Sheet" TO labledger_student;
+GRANT SELECT ON "Student", "LabEntry", "Sheet" TO labledger_student;
+-- every column of a lab except "secret": whoever has it can make QR codes at home
+GRANT SELECT (id, "subjectId", "batchId", "labNumber", "teacherId", status, "lastHeartbeat", "openedAt", "closedAt",
+              "lockedAt", "lockedById") ON "LabSession" TO labledger_student;
+-- check in (an entry starts with no marks), then save what the readers and the C judge decide.
+-- Never attendance, the portal marks or "a teacher set this"; audit.sql adds "never over a saved mark".
+GRANT INSERT (id, "sessionId", "studentId", present, "scannedAt", "codeMarkByTeacher", "updatedAt") ON "LabEntry" TO labledger_student;
+GRANT UPDATE ("recordMark", "testMark", "codeMark", "updatedAt") ON "LabEntry" TO labledger_student;
+GRANT INSERT ON "Sheet" TO labledger_student;
+GRANT UPDATE (status, "readMark", reason, reasons, readings, focus, "decidedBy", "decidedAt") ON "Sheet" TO labledger_student;
 GRANT SELECT, INSERT, DELETE ON "StudentNote" TO labledger_student;
 -- appearance: read + upsert their own row. No DELETE (nothing needs it), and the app role gets
 -- nothing at all: only student requests ever touch this table.
@@ -106,7 +114,7 @@ CREATE POLICY student_own ON "CodeSubmission" TO labledger_student
 -- student's marks. This function runs as its OWNER (security definer) so it can read
 -- the batch, and returns marks with NO student id or name, only:
 --   - for the caller's own batch (from app.user_id, not a parameter they could change)
---   - only closed labs, and only labs with at least 3 students present
+--   - only closed labs, and only labs with at least 5 students present
 --     (with fewer, the "average" would give someone's mark away)
 -- (dropped first: CREATE OR REPLACE can't change the columns a function returns)
 DROP FUNCTION IF EXISTS labledger_classmate_marks(text);
@@ -120,7 +128,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   WHERE s."subjectId" = p_subject
     AND s.status = 'CLOSED'
     AND s."batchId" = (SELECT "batchId" FROM "Student" WHERE "userId" = labledger_user_id())
-    AND (SELECT count(*) FROM "LabEntry" c WHERE c."sessionId" = s.id AND c."present") >= 3
+    AND (SELECT count(*) FROM "LabEntry" c WHERE c."sessionId" = s.id AND c."present") >= 5
 $$;
 REVOKE ALL ON FUNCTION labledger_classmate_marks(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION labledger_classmate_marks(text) TO labledger_student;

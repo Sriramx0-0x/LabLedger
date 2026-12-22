@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import Papa from "papaparse";
 import { z } from "zod";
@@ -24,7 +25,14 @@ const COLUMN: Record<string, MarkField | "present"> = {
   present: "present",
 };
 
-/** Imports a CSV with "Lab N Record/Test/Observation/Viva" columns (/api/export now writes .xlsx). Unknown USNs are skipped, never created. */
+const YES = /^(y|yes|1|true|p|present)$/i;
+const NO = /^(n|no|0|false|a|absent)$/i;
+
+/**
+ * Imports a CSV with "Lab N Record/Test/Observation/Viva/Present" columns (/api/export now writes .xlsx).
+ * Unknown USNs are skipped, never created. A blank cell changes nothing, so a half-filled sheet can't
+ * wipe marks: clearing one is done by hand in the ledger.
+ */
 export async function POST(req: Request) {
   // Check the caller BEFORE reading the upload, so a stranger can't make us parse a 2 MB body.
   let me: Awaited<ReturnType<typeof currentTeacher>>;
@@ -85,11 +93,10 @@ export async function POST(req: Request) {
   const students = await db.student.findMany({ where: { batchId } });
   const byUsn = new Map(students.map((s) => [s.usn.toUpperCase(), s]));
   const skipped: string[] = [];
-  const labNumbers = [...new Set(cols.map((c) => c.lab))];
 
   // Phase 1: CHECK every row before touching the database. One bad cell anywhere
   // rejects the whole file, so a failed import never leaves half the marks saved.
-  type Row = { studentId: string; labNumber: number; data: Partial<Record<MarkField, number | null>> & { present?: boolean } };
+  type Row = { studentId: string; labNumber: number; data: Partial<Record<MarkField, number>> & { present?: boolean } };
   const planned: Row[] = [];
   for (const row of parsed.data) {
     const usn = (row.USN ?? row.usn ?? "").trim().toUpperCase();
@@ -98,26 +105,28 @@ export async function POST(req: Request) {
       if (usn) skipped.push(usn);
       continue;
     }
-    for (const labNumber of labNumbers) {
+    for (const labNumber of new Set(cols.map((c) => c.lab))) {
       const data: Row["data"] = {};
       for (const c of cols.filter((x) => x.lab === labNumber)) {
         const raw = (row[c.header] ?? "").trim();
-        if (c.field === "present") data.present = /^(y|yes|1|true|p)$/i.test(raw);
-        else {
+        if (raw === "") continue;
+        const refuse = (why: string) =>
+          NextResponse.json({ error: `${usn} Lab ${labNumber}: “${raw}” isn't ${why}. Nothing was imported.` }, { status: 400 });
+        if (c.field === "present") {
+          if (!YES.test(raw) && !NO.test(raw)) return refuse("yes or no");
+          data.present = YES.test(raw);
+        } else {
           // Same rule as the mark form: a whole number (code: one decimal allowed; never "1e0", "0x3"), then the range.
-          const m = raw === "" ? null : markTextFor(c.field).safeParse(raw);
-          const n = m === null ? null : m.success ? m.data : Number.NaN;
-          if (n != null && (Number.isNaN(n) || n > subject.maxMark))
-            return NextResponse.json(
-              { error: `${usn} Lab ${labNumber}: “${raw}” isn't a mark out of ${subject.maxMark}. Nothing was imported.` },
-              { status: 400 },
-            );
-          data[c.field] = n;
+          const m = markTextFor(c.field).safeParse(raw);
+          if (!m.success || m.data > subject.maxMark) return refuse(`a mark out of ${subject.maxMark}`);
+          data[c.field] = m.data;
         }
       }
-      planned.push({ studentId: student.id, labNumber, data });
+      if (Object.keys(data).length) planned.push({ studentId: student.id, labNumber, data });
     }
   }
+
+  const labNumbers = [...new Set(planned.map((p) => p.labNumber))]; // a column nobody filled in doesn't create a lab
 
   // A locked lab's marks are final: refuse the whole file (the DB trigger would too).
   const locked = await db.labSession.findMany({
@@ -135,7 +144,6 @@ export async function POST(req: Request) {
 
   // Phase 2: SAVE everything in one transaction: all of it lands, or none of it does
   // (marks and their audit entries included).
-  let updated = 0;
   await db.$transaction(
     async (tx) => {
       const sessions = new Map<number, string>();
@@ -156,32 +164,33 @@ export async function POST(req: Request) {
         sessions.set(labNumber, s.id);
       }
 
+      const before = await tx.labEntry.findMany({ where: { sessionId: { in: [...sessions.values()] } } });
+      const beforeByKey = new Map(before.map((e) => [`${e.sessionId}:${e.studentId}`, e]));
+      const edits: Prisma.MarkEditCreateManyInput[] = [];
       for (const { studentId, labNumber, data } of planned) {
-        const hasMark = MARK_FIELDS.some((f) => data[f] != null);
         const sessionId = sessions.get(labNumber) as string;
-        const existing = await tx.labEntry.findUnique({ where: { sessionId_studentId: { sessionId, studentId } } });
-        if (!existing && !hasMark && !data.present) continue;
+        const key = `${sessionId}:${studentId}`;
+        const old = beforeByKey.get(key);
+        if (!old && data.present === false && Object.keys(data).length === 1) continue; // no entry already means absent
+        const present = data.present ?? old?.present ?? true; // a new entry with a mark means they were there
         const entry = await tx.labEntry.upsert({
           where: { sessionId_studentId: { sessionId, studentId } },
-          create: { sessionId, studentId, present: data.present ?? hasMark, ...data },
+          create: { sessionId, studentId, ...data, present },
           update: data,
         });
-        const edits = MARK_FIELDS.filter((f) => f in data && (existing?.[f] ?? null) !== (data[f] ?? null)).map((f) => ({
-          entryId: entry.id,
-          teacherId: teacher.id,
-          field: `${f} (csv)`,
-          oldValue: existing?.[f] ?? null,
-          newValue: data[f] ?? null,
-          reason,
-          ip,
-        }));
-        if (edits.length) await tx.markEdit.createMany({ data: edits });
-        updated++;
+        beforeByKey.set(key, entry); // the same USN on two rows: the second one's "old value" is the first one's
+        const log = (field: string, oldValue: number | null, newValue: number) => {
+          if (oldValue !== newValue)
+            edits.push({ entryId: entry.id, teacherId: teacher.id, field: `${field} (csv)`, oldValue, newValue, reason, ip });
+        };
+        for (const f of MARK_FIELDS) if (data[f] !== undefined) log(f, old?.[f] ?? null, data[f]);
+        log("present", Number(old?.present ?? false), Number(present));
       }
+      await tx.markEdit.createMany({ data: edits });
     },
     // a full class × 12 labs is a few hundred writes: allow more than the 5 s default
     { timeout: 60_000, maxWait: 10_000 },
   );
 
-  return NextResponse.json({ updated, skipped });
+  return NextResponse.json({ updated: planned.length, skipped });
 }

@@ -50,9 +50,10 @@ enum ThemePref {
 }
 
 enum Backdrop {
-  NIGHT_SKY
-  MAZE
-  SAND
+  FIELD
+  MARBLE
+  FIGURES
+  RIPPLE
   STILL
 }
 
@@ -65,18 +66,45 @@ enum BackdropPalette {
   MONO
 }
 
+enum FontPref {
+  ENGINEERED
+  BOOKISH
+  FRIENDLY
+  READABLE
+}
+
+enum CornerPref {
+  SHARP
+  SOFT
+  ROUND
+}
+
+enum BackdropStrength {
+  QUIET
+  NORMAL
+  VIVID
+}
+
+enum TextSizePref {
+  NORMAL
+  LARGE
+}
+
 model User {
-  id             String   @id @default(cuid())
-  loginId        String   @unique // email for teachers, USN for students
-  passwordHash   String
-  role           Role
-  name           String
+  id                 String   @id @default(cuid())
+  loginId            String   @unique // email for teachers, USN for students
+  passwordHash       String
+  role               Role
+  name               String
   // Session revocation: every session cookie carries the version it was issued with.
   // Bumping this (sign out, password change) invalidates ALL existing cookies at once.
-  sessionVersion Int      @default(0)
-  createdAt      DateTime @default(now())
-  teacher        Teacher?
-  student        Student?
+  sessionVersion     Int      @default(0)
+  // True until the person replaces the password they were given; until then they can do nothing else
+  // (src/lib/session.ts). The default is the safe one: a new account has to choose its own.
+  mustChangePassword Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  teacher            Teacher?
+  student            Student?
 }
 
 model Teacher {
@@ -147,17 +175,19 @@ model Batch {
 }
 
 model Student {
-  id       String        @id @default(cuid())
-  usn      String        @unique
+  id       String             @id @default(cuid())
+  usn      String             @unique
   name     String
   photoUrl String?
-  userId   String?       @unique
-  user     User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId   String?            @unique
+  user     User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
   batchId  String
-  batch    Batch         @relation(fields: [batchId], references: [id])
+  batch    Batch              @relation(fields: [batchId], references: [id])
   entries  LabEntry[]
   notes    StudentNote[]
   prefs    StudentPreference?
+
+  @@index([batchId]) // class lists
 }
 
 // One lab, for one subject, for one batch. Opened by the teacher's QR screen.
@@ -183,29 +213,31 @@ model LabSession {
   entries       LabEntry[]
 
   @@unique([subjectId, batchId, labNumber])
+  @@index([batchId, status]) // "is a lab open for my batch?", polled by students; also row-level security
 }
 
 // A student's row for one lab: attendance + the 4 marks.
 model LabEntry {
-  id          String     @id @default(cuid())
-  sessionId   String
-  session     LabSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  studentId   String
-  student     Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  present     Boolean    @default(true)
-  scannedAt   DateTime?
-  recordMark  Float? // read from the record photo
-  testMark    Float? // read from the test-paper photo
-  portalMark1 Float? // from the college portal
-  portalMark2 Float? // from the college portal
-  codeMark    Float? // best Submit score of the lab's C program (src/lib/runner), out of maxMark
-  codeMarkByTeacher Boolean @default(false) // a teacher set codeMark by hand: later Submits don't replace it
-  sheets      Sheet[]
-  submissions CodeSubmission[]
-  edits       MarkEdit[]
-  updatedAt   DateTime   @updatedAt
+  id                String           @id @default(cuid())
+  sessionId         String
+  session           LabSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  studentId         String
+  student           Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  present           Boolean          @default(true)
+  scannedAt         DateTime?
+  recordMark        Float? // read from the record photo
+  testMark          Float? // read from the test-paper photo
+  portalMark1       Float? // from the college portal
+  portalMark2       Float? // from the college portal
+  codeMark          Float? // best Submit score of the lab's C program (src/lib/runner), out of maxMark
+  codeMarkByTeacher Boolean          @default(false) // a teacher set codeMark by hand: later Submits don't replace it
+  sheets            Sheet[]
+  submissions       CodeSubmission[]
+  edits             MarkEdit[]
+  updatedAt         DateTime         @updatedAt
 
   @@unique([sessionId, studentId])
+  @@index([studentId]) // everything of one student (row-level security filters by it on every student query)
 }
 
 model Sheet {
@@ -227,6 +259,8 @@ model Sheet {
   decidedBy     String? // "auto" or the teacher id who accepted / edited / rejected
   decidedAt     DateTime?
   createdAt     DateTime    @default(now())
+
+  @@index([entryId]) // the photos of an entry
 }
 
 // Audit trail: every manual change a teacher makes to a mark.
@@ -245,20 +279,24 @@ model MarkEdit {
   reason    String? // why (typed by the teacher, or "CSV import", "review: accept", ...)
   ip        String? // from where
   createdAt DateTime @default(now()) // when
+
+  @@index([entryId]) // the history of one mark
 }
 
-// Other security-relevant actions (lab lock / unlock, ...). Also append-only.
+// Other security-relevant actions: sign-ins, password changes, check-ins, automatic marks,
+// labs opened / ended / locked, exports. Also append-only.
 model AuditEvent {
   id          String   @id @default(cuid())
   actorUserId String
-  action      String // e.g. "LAB_LOCK", "LAB_UNLOCK"
+  action      String // the app's list is in src/lib/audit.ts; the database adds its own (prisma/sql/audit.sql)
   targetType  String
   targetId    String
   reason      String?
   ip          String?
   createdAt   DateTime @default(now())
 
-  @@index([targetType, targetId])
+  @@index([targetType, targetId]) // what happened to this record
+  @@index([actorUserId, createdAt]) // what did this person do
 }
 
 // The batch's usual weekly lab slot. Used only to show *planned* labs on the
@@ -292,13 +330,17 @@ model StudentNote {
 // One row per student who has changed their look; no row means the defaults.
 // RLS (prisma/sql/rls.sql) lets a student read and write only their own row.
 model StudentPreference {
-  studentId String          @id
-  student   Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  theme     ThemePref       @default(SYSTEM)
-  backdrop  Backdrop        @default(NIGHT_SKY)
-  palette   BackdropPalette @default(INK)
-  pulses    Boolean         @default(true) // event pulses (check-in halo, QR wave) on top of the backdrop
-  updatedAt DateTime        @updatedAt
+  studentId String           @id
+  student   Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  theme     ThemePref        @default(DARK)
+  backdrop  Backdrop         @default(FIELD)
+  palette   BackdropPalette  @default(INK)
+  font      FontPref         @default(BOOKISH)
+  corners   CornerPref       @default(SOFT)
+  strength  BackdropStrength @default(NORMAL)
+  textSize  TextSizePref     @default(NORMAL)
+  pulses    Boolean          @default(true) // event pulses (check-in halo, QR wave) on top of the backdrop
+  updatedAt DateTime         @updatedAt
 }
 
 // ───────────── C programs: the code mark ─────────────
@@ -308,23 +350,23 @@ model StudentPreference {
 // one of MAX_ATTEMPTS. LabEntry.codeMark keeps the best Submit score.
 
 model LabProblem {
-  id          String           @id @default(cuid())
-  subjectId   String
-  subject     Subject          @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  labNumber   Int
-  title       String
-  statement   String // plain text; blank lines start new paragraphs
-  starterCode String           @default("")
-  timeLimitMs Int              @default(2000) // per test case
-  published   Boolean          @default(false) // students see it only once published
+  id             String           @id @default(cuid())
+  subjectId      String
+  subject        Subject          @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  labNumber      Int
+  title          String
+  statement      String // plain text; blank lines start new paragraphs
+  starterCode    String           @default("")
+  timeLimitMs    Int              @default(2000) // per test case
+  published      Boolean          @default(false) // students see it only once published
   // marking rubric, in percent (src/lib/runner/judge.ts): how much a test keeps for each kind of mistake
-  formatCredit   Int @default(75) // right answer, formatting off
-  partialCredit  Int @default(50) // most a partly-right output can keep (scaled by lines right)
-  warningPenalty Int @default(10) // off the whole mark when gcc warns
-  tests       ProblemTest[]
-  submissions CodeSubmission[]
-  updatedById String? // teacher id of the last editor
-  updatedAt   DateTime         @updatedAt
+  formatCredit   Int              @default(75) // right answer, formatting off
+  partialCredit  Int              @default(50) // most a partly-right output can keep (scaled by lines right)
+  warningPenalty Int              @default(10) // off the whole mark when gcc warns
+  tests          ProblemTest[]
+  submissions    CodeSubmission[]
+  updatedById    String? // teacher id of the last editor
+  updatedAt      DateTime         @updatedAt
 
   @@unique([subjectId, labNumber])
 }
@@ -371,4 +413,5 @@ model CodeSubmission {
   createdAt  DateTime   @default(now())
 
   @@unique([entryId, problemId, attemptNo])
+  @@index([problemId]) // submits per problem
 }

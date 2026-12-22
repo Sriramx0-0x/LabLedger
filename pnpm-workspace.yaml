@@ -5,3 +5,10 @@ allowBuilds:
   esbuild: true
   sharp: true
   '@tailwindcss/oxide': true
+  protobufjs: false # its install script only prints a version notice
+# Patched versions of packages that others pull in (pnpm audit). Remove a line once its parent asks for this version itself.
+overrides:
+  postcss@<8.5.23: ^8.5.23
+  cross-spawn@<7.1.1: ^7.1.1
+  effect@<3.22.1: ^3.22.1
+  minimatch@>=11.0.6 <11.0.10: ^11.0.10

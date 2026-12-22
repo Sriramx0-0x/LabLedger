@@ -38,6 +38,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/session", () => ({
   getSession: async () => auth.session,
+  knownDevice: async () => null,
   requireRole: async (role: Role | Role[]) => {
     const s = auth.session;
     if (!s) throw new Error("REDIRECT /login");
@@ -622,42 +623,81 @@ describe("appearance settings", () => {
 
   it("a student saves their own look; it lands on THEIR row only", async () => {
     await asStudent();
-    expect(await saveAppearance({ backdrop: "MAZE", palette: "OCEAN", theme: "DARK" })).toEqual({ ok: true });
-    expect(await prefsOf("1LL26CS001")).toMatchObject({ backdrop: "MAZE", palette: "OCEAN", theme: "DARK" });
+    const look = {
+      theme: "LIGHT",
+      backdrop: "RIPPLE",
+      palette: "OCEAN",
+      font: "READABLE",
+      corners: "ROUND",
+      strength: "VIVID",
+      textSize: "LARGE",
+      pulses: false,
+    };
+    expect(await saveAppearance(look)).toEqual({ ok: true });
+    expect(await prefsOf("1LL26CS001")).toMatchObject(look);
+    const { getAppearance } = await import("@/lib/appearance-server");
+    expect(await getAppearance()).toEqual({ ...look, audience: "student" }); // exactly the look: no row id or dates
     expect(await prefsOf(outsider.usn)).toBeNull();
+  });
+
+  it("the database fills in the same defaults as the app (the two lists can't drift apart)", async () => {
+    const { DEFAULT_APPEARANCE } = await import("@/lib/appearance");
+    const row = await owner.studentPreference.create({ data: { studentId: outsider.id }, omit: { studentId: true, updatedAt: true } });
+    await owner.studentPreference.delete({ where: { studentId: outsider.id } });
+    expect(row).toEqual(DEFAULT_APPEARANCE);
+    expect(row.font).toBe("BOOKISH");
   });
 
   it("there is no student id to swap: extra keys are refused, not ignored", async () => {
     await asStudent();
-    const r = await saveAppearance({ backdrop: "SAND", studentId: outsider.id });
+    const r = await saveAppearance({ backdrop: "FIGURES", studentId: outsider.id });
     expect(r.ok).toBe(false);
     expect(await prefsOf(outsider.usn)).toBeNull();
   });
 
   it("refuses values outside the lists (app check) and the database refuses them too", async () => {
     await asStudent();
-    for (const bad of [{ backdrop: "<script>" }, { palette: "HOTPINK" }, { theme: 1 }, { pulses: "yes" }, {}, null, "MAZE"]) {
-      expect((await saveAppearance(bad)).ok).toBe(false);
-    }
+    const bad = [{ backdrop: "<script>" }, { backdrop: "MAZE" }, { palette: "HOTPINK" }, { theme: 1 }, { pulses: "yes" }];
+    const badNew = [{ font: "COMIC" }, { corners: "soft" }, { strength: 3 }, { textSize: "HUGE" }];
+    for (const input of [...bad, ...badNew, {}, null, "FIELD"]) expect((await saveAppearance(input)).ok).toBe(false);
     const me = await owner.student.findFirstOrThrow({ where: { usn: "1LL26CS001" } });
     await expect(owner.$executeRaw`UPDATE "StudentPreference" SET backdrop = 'NOPE' WHERE "studentId" = ${me.id}`).rejects.toThrow(
       /invalid input value for enum/,
     );
   });
 
-  it("themes are student-only: a teacher can pick light/dark, nothing else", async () => {
+  it("a teacher can pick light/dark and colours, nothing else", async () => {
     asTeacher();
     jar.clear();
     const before = await owner.studentPreference.count();
     expect(await saveAppearance({ theme: "LIGHT" })).toEqual({ ok: true });
+    expect(await saveAppearance({ palette: "MINT" })).toEqual({ ok: true });
     expect(jar.get("ll_theme")).toBe("LIGHT");
-    // a background, colours or pulses from a teacher are refused on the server, even sent by hand
-    for (const look of [{ backdrop: "MAZE" }, { palette: "MINT" }, { pulses: false }, { theme: "DARK", backdrop: "SAND" }]) {
-      expect((await saveAppearance(look)).ok).toBe(false);
-    }
-    expect(jar.get("ll_theme")).toBe("LIGHT"); // the refused mixed request changed nothing
-    expect([jar.get("ll_backdrop"), jar.get("ll_palette"), jar.get("ll_pulses")]).toEqual([undefined, undefined, undefined]);
+    expect(jar.get("ll_palette")).toBe("MINT");
+    // a background or pulses from a teacher are refused on the server, even sent by hand,
+    // and a refused mixed request changes nothing at all (not even its allowed part)
+    const studentOnly = [{ backdrop: "MARBLE" }, { pulses: false }, { font: "BOOKISH" }, { corners: "SHARP" }, { strength: "QUIET" }];
+    const mixed = [{ textSize: "LARGE" }, { theme: "DARK", backdrop: "FIGURES" }, { palette: "OCEAN", pulses: true }];
+    for (const look of [...studentOnly, ...mixed]) expect((await saveAppearance(look)).ok).toBe(false);
+    expect(jar.get("ll_theme")).toBe("LIGHT");
+    expect(jar.get("ll_palette")).toBe("MINT");
+    expect([jar.get("ll_backdrop"), jar.get("ll_pulses")]).toEqual([undefined, undefined]);
+    // a value outside the list is refused too
+    expect((await saveAppearance({ palette: "HOTPINK" })).ok).toBe(false);
     expect(await owner.studentPreference.count()).toBe(before);
+  });
+
+  it("a teacher's colour cookie is read back only if it's one of the choices", async () => {
+    const { getAppearance } = await import("@/lib/appearance-server");
+    asTeacher();
+    jar.clear();
+    jar.set("ll_palette", "SUNSET");
+    expect(await getAppearance()).toMatchObject({ audience: "staff", palette: "SUNSET", backdrop: "FIELD", theme: "DARK" });
+    jar.set("ll_palette", "<script>"); // a hand-edited cookie is just ignored
+    expect(await getAppearance()).toMatchObject({ audience: "staff", palette: "INK" });
+    signedOut();
+    jar.set("ll_palette", "SUNSET"); // signed out: no colours, whatever the cookie says
+    expect(await getAppearance()).toMatchObject({ audience: "guest", palette: "INK", theme: "DARK" }); // dark first
   });
 
   it("signed out: only a theme cookie, nothing in the database", async () => {
@@ -669,7 +709,7 @@ describe("appearance settings", () => {
 
   it("RLS: the student role can't read or write a classmate's preferences", async () => {
     await asOtherStudent();
-    expect(await saveAppearance({ backdrop: "SAND" })).toEqual({ ok: true });
+    expect(await saveAppearance({ backdrop: "FIGURES" })).toEqual({ ok: true });
     const mine = await owner.user.findUniqueOrThrow({ where: { loginId: "1LL26CS001" } });
     const other = await owner.studentPreference.findFirstOrThrow({ where: { student: { usn: outsider.usn } } });
     const r = await studentRole.$transaction(async (tx) => {
@@ -681,7 +721,7 @@ describe("appearance settings", () => {
     });
     expect(r.seen.map((p) => p.studentId)).not.toContain(other.studentId);
     expect(r.changed.count).toBe(0);
-    expect((await owner.studentPreference.findUniqueOrThrow({ where: { studentId: other.studentId } })).backdrop).toBe("SAND");
+    expect((await owner.studentPreference.findUniqueOrThrow({ where: { studentId: other.studentId } })).backdrop).toBe("FIGURES");
   });
 
   it("the app's own login can't touch preferences at all (only student requests do)", async () => {

@@ -63,7 +63,7 @@ export default async function ChooseSection({ params }: { params: Promise<{ code
         { label: YEAR_LABEL(year) },
       ]}
       title="Choose a batch"
-      lead="Each section has two batches. The coloured strip is the batch average so far, from red (low) to green (high)."
+      lead="Each section has two batches. Open one to see its ledger."
     >
       <div className="space-y-12">
         {streams.map((st) => (
@@ -73,7 +73,9 @@ export default async function ChooseSection({ params }: { params: Promise<{ code
                 {st.label}
               </h2>
               <span className="h-px flex-1 bg-rule" />
-              <span className="text-sm text-ink-3">{st.sections.length} sections</span>
+              <span data-quiet className="text-sm text-ink-3">
+                {st.sections.length} sections
+              </span>
             </div>
             <BatchPicker stream={st.label} sections={st.sections} maxMark={subject.maxMark} />
           </section>

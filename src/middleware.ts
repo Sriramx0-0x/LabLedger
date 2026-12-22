@@ -85,8 +85,9 @@ export const config = {
   matcher: [
     "/api/:path*",
     {
-      // pages only: not API routes, built assets, or files like /sw.js and /brand/*.png
-      source: "/((?!api|_next/static|_next/image|favicon.ico|.*\\.[a-z0-9]+$).*)",
+      // pages only: not API routes, built assets, or the files in public/. Named exactly, so a page
+      // address that happens to contain a dot still gets the policy.
+      source: "/((?!api/|_next/static|_next/image|favicon.ico$|sw.js$|brand/).*)",
       // skip link prefetches (they don't render a document)
       missing: [
         { type: "header", key: "next-router-prefetch" },

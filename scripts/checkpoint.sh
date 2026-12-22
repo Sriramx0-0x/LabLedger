@@ -28,5 +28,6 @@ if ! pnpm -s test:visual; then
 fi
 
 git add -A
+bash scripts/secret-scan.sh
 git commit -m "checkpoint: $msg"
 echo "✓ checkpoint saved: $(git rev-parse --short HEAD)"

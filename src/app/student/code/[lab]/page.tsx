@@ -90,14 +90,14 @@ export default async function LabProgramPage({
         trail={[{ label: "My labs", href: `/student?subject=${subject.code.toLowerCase()}` }, { label: `Lab ${labNumber} program` }]}
       />
       <main className="mx-auto w-full max-w-[88rem] px-4 pt-24 pb-20 sm:px-8 sm:pt-28">
-        <h1 className="text-[clamp(1.9rem,1.4rem+1.8vw,2.6rem)] leading-tight font-bold">{problem.title}</h1>
+        <h1 className="gilt text-[clamp(1.9rem,1.4rem+1.8vw,2.6rem)] leading-tight font-bold">{problem.title}</h1>
         <p className="mt-2 text-[0.9375rem] text-ink-2 sm:text-base">
           {subject.name}, Lab {labNumber}.{" "}
           {entry?.codeMark != null ? `Your best mark so far is ${entry.codeMark} out of ${subject.maxMark}.` : "Not marked yet."}
         </p>
 
         <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-          <section aria-labelledby="task-h" className="min-w-0">
+          <section aria-labelledby="task-h" className="min-w-0 self-start rounded-lg border border-rule bg-paper-light p-5 sm:p-6">
             <h2 id="task-h" className="text-xl font-bold">
               The task
             </h2>
@@ -158,6 +158,7 @@ export default async function LabProgramPage({
 
           <section aria-label="Your program" className="min-w-0">
             <LabCode
+              studentId={data.student.id}
               subjectId={subject.id}
               labNumber={labNumber}
               maxMark={subject.maxMark}

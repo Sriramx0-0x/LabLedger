@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const { check, clear, hit, resetAll, waitText } = await import("@/lib/rate-limit");
+const { clear, hit, resetAll, waitText } = await import("@/lib/rate-limit");
 
 const rule = { limit: 3, windowMs: 60_000 };
 const T = 1_000_000; // a fixed "now" so the test doesn't depend on the real clock
@@ -26,12 +26,16 @@ describe("rate limiter", () => {
     expect(hit("b", rule, T).ok).toBe(true);
   });
 
-  it("check() looks without counting; clear() forgets", () => {
-    for (let i = 0; i < 3; i++) hit("k", rule, T);
-    expect(check("k", rule, T).ok).toBe(false);
-    expect(check("k", rule, T).ok).toBe(false); // still not counted further
+  it("clear() forgets", () => {
+    for (let i = 0; i < 4; i++) hit("k", rule, T);
     clear("k");
-    expect(check("k", rule, T).ok).toBe(true);
+    expect(hit("k", rule, T)).toEqual({ ok: true, remaining: 2 });
+  });
+
+  it("a flood of made-up keys can't fill the memory: the oldest is dropped", () => {
+    for (let i = 0; i < 50_001; i++) hit(`k${i}`, rule, T);
+    expect(hit("k50000", rule, T)).toEqual({ ok: true, remaining: 1 }); // the newest is still counted
+    expect(hit("k0", rule, T)).toEqual({ ok: true, remaining: 2 }); // the oldest was forgotten
   });
 
   it("waitText", () => {

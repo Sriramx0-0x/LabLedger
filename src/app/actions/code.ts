@@ -269,12 +269,9 @@ export async function submitCode(raw: unknown): Promise<SubmitOutcome> {
       problem,
       subject.maxMark,
     );
-    // A mark the teacher set by hand stands: Submits are still recorded for them to review.
-    const teacherSet = entry.codeMarkByTeacher;
-    const best = teacherSet ? (entry.codeMark ?? 0) : Math.max(entry.codeMark ?? 0, score);
-
+    let saved: { codeMark: number | null; codeMarkByTeacher: boolean };
     try {
-      await asStudent(session.userId, async (tx) => {
+      saved = await asStudent(session.userId, async (tx) => {
         // attemptNo is unique per entry+problem: a second Submit racing this one fails here instead of becoming attempt 6
         await tx.codeSubmission.create({
           data: {
@@ -299,9 +296,13 @@ export async function submitCode(raw: unknown): Promise<SubmitOutcome> {
             compileLog: out.compileLog.slice(0, 8000) || null,
           },
         });
-        if (!teacherSet && (entry.codeMark == null || score > entry.codeMark)) {
-          await tx.labEntry.update({ where: { id: entry.id }, data: { codeMark: score } });
-        }
+        // Best Submit counts. A mark the teacher set by hand stands, even one set while this program was
+        // running, so the check is part of the UPDATE itself.
+        await tx.labEntry.updateMany({
+          where: { id: entry.id, codeMarkByTeacher: false, OR: [{ codeMark: null }, { codeMark: { lt: score } }] },
+          data: { codeMark: score },
+        });
+        return tx.labEntry.findUniqueOrThrow({ where: { id: entry.id }, select: { codeMark: true, codeMarkByTeacher: true } });
       });
     } catch (e) {
       if ((e as { code?: string }).code === "P2002") return { ok: false, error: "That attempt was already counted. Refresh the page." };
@@ -316,8 +317,8 @@ export async function submitCode(raw: unknown): Promise<SubmitOutcome> {
       passed,
       total,
       score,
-      best,
-      teacherSet,
+      best: saved.codeMark ?? 0,
+      teacherSet: saved.codeMarkByTeacher,
       warnings,
       warningPenalty: problem.warningPenalty,
       attemptsLeft: MAX_ATTEMPTS - ctx.attempts - 1,

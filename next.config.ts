@@ -1,3 +1,4 @@
+import { networkInterfaces } from "node:os";
 import type { NextConfig } from "next";
 
 const prod = process.env.NODE_ENV === "production";
@@ -20,6 +21,8 @@ const securityHeaders = [
   },
   // Pages we open in a new window can't reach back into ours (window.opener).
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  // Other sites can't load our photos, scripts or JSON into their pages.
+  { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
   // HTTPS only, for 2 years, once we serve real HTTPS (browsers ignore it on plain http / IPs).
   ...(prod ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }] : []),
 ];
@@ -27,8 +30,13 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   devIndicators: false,
   poweredByHeader: false, // don't advertise "X-Powered-By: Next.js"
-  // the lab PC / phones open the dev server by LAN address
-  allowedDevOrigins: ["10.20.190.163", "localhost"],
+  // phones open the dev server by LAN address, which changes per network: allow whatever this machine has now
+  allowedDevOrigins: [
+    "localhost",
+    ...Object.values(networkInterfaces())
+      .flat()
+      .flatMap((n) => (n && n.family === "IPv4" && !n.internal ? [n.address] : [])),
+  ],
   experimental: {
     // No server action takes a file (photos and CSVs go to /api routes with their own limits).
     serverActions: { bodySizeLimit: "1mb" },
@@ -37,7 +45,14 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: securityHeaders },
       // JSON / CSV / photo responses never need to run or load anything.
-      { source: "/api/:path*", headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; frame-ancestors 'none'" }] },
+      // No copy is kept either: lab PCs are shared, and the next person can open the browser cache.
+      {
+        source: "/api/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "default-src 'none'; frame-ancestors 'none'" },
+          { key: "Cache-Control", value: "private, no-store" },
+        ],
+      },
     ];
   },
 };

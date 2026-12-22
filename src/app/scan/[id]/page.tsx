@@ -4,10 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { ScanClient } from "@/components/student/scan-client";
 import { buttonVariants } from "@/components/ui/button";
 import { STREAM_LABEL } from "@/lib/college";
-import { asStudent } from "@/lib/db";
-import { isLive, verifyToken } from "@/lib/qr-token";
-import { hit, RULES } from "@/lib/rate-limit";
-import { studentForSession } from "@/lib/scan";
+import { isLive } from "@/lib/qr-token";
+import { type CheckIn, checkIn, studentForSession } from "@/lib/scan";
 import { Id } from "@/lib/validation";
 
 export const metadata: Metadata = { title: "Lab check-in" };
@@ -16,7 +14,7 @@ export const dynamic = "force-dynamic";
 function Notice({ title, body }: { title: string; body: string }) {
   return (
     <main className="relative mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center px-5 text-center">
-      <h1 className="text-3xl leading-tight font-bold sm:text-4xl">{title}</h1>
+      <h1 className="gilt text-3xl leading-tight font-bold sm:text-4xl">{title}</h1>
       <p className="mt-3 text-ink-2">{body}</p>
       <Link href="/student" className={`${buttonVariants({ variant: "outline", size: "lg" })} mt-8`}>
         Go to my marks
@@ -24,6 +22,19 @@ function Notice({ title, body }: { title: string; body: string }) {
     </main>
   );
 }
+
+const REFUSED: Record<Exclude<CheckIn, "ok">, { title: string; body: string }> = {
+  expired: {
+    title: "That code has expired",
+    body: "The code on your teacher's screen changes every minute. Scan it again now. You're signed in, so it takes a second.",
+  },
+  limited: { title: "Too many wrong codes", body: "Wait a few minutes, then scan the code on your teacher's screen." },
+  invalid: { title: "That QR code isn't for this lab", body: "It may be from an earlier lab. Scan the code on your teacher's screen." },
+  removed: {
+    title: "Your teacher marked you absent",
+    body: "Scanning again can't change that. Talk to your teacher if you're in the lab.",
+  },
+};
 
 export default async function ScanPage({
   params,
@@ -48,8 +59,7 @@ export default async function ScanPage({
       />
     );
 
-  const { lab, student } = ctx;
-  let { entry } = ctx;
+  const { lab, student, entry } = ctx;
 
   if (!isLive(lab))
     return (
@@ -61,41 +71,16 @@ export default async function ScanPage({
 
   if (!entry?.present) {
     // First scan → needs a CURRENT code from the teacher's screen (it changes every 60 s, see qr-token.ts).
-    const check = t ? verifyToken(lab.secret, t) : "invalid";
-    // An old-but-real code is honest bad luck (slow sign-in, code flipped mid-scan): say so, don't count it.
-    if (check === "expired")
-      return (
-        <Notice
-          title="That code has expired"
-          body="The code on your teacher's screen changes every minute. Scan it again now. You're signed in, so it takes a second."
-        />
-      );
-    // Wrong codes ARE counted per student: guessing the 96-bit code is already hopeless,
-    // and this keeps it that way (and stops a script hammering the page).
-    const bad = check === "invalid";
-    if (bad && !hit(`qr-bad:${student.id}`, RULES.qrBadToken).ok)
-      return <Notice title="Too many wrong codes" body="Wait a few minutes, then scan the code on your teacher's screen." />;
-    if (bad)
-      return (
-        <Notice title="That QR code isn't for this lab" body="It may be from an earlier lab. Scan the code on your teacher's screen." />
-      );
-    // Check-in as the student role: RLS only lets them write their own entry, in their batch's lab.
-    await asStudent(ctx.auth.userId, (tx) =>
-      tx.labEntry.upsert({
-        where: { sessionId_studentId: { sessionId: lab.id, studentId: student.id } },
-        create: { sessionId: lab.id, studentId: student.id, present: true, scannedAt: new Date() },
-        update: { present: true, scannedAt: new Date() },
-      }),
-    );
+    const result = await checkIn(ctx, t);
     // Drop the token from the URL so the link can't be shared.
-    redirect(`/scan/${id}`);
+    if (result === "ok") redirect(`/scan/${id}`);
+    return <Notice {...REFUSED[result]} />;
   }
 
   const latest = (kind: "RECORD" | "TEST") => {
-    const s = entry?.sheets.find((x) => x.kind === kind);
+    const s = entry.sheets.find((x) => x.kind === kind);
     return s ? { status: s.status, mark: s.readMark, reason: s.reason } : null;
   };
-  entry = entry!;
 
   return (
     <ScanClient

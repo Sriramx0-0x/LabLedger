@@ -1,13 +1,14 @@
 "use server";
-import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { db } from "@/lib/db";
-import { check, clear, hit, RULES, waitText } from "@/lib/rate-limit";
+import { audit } from "@/lib/audit";
+import { db, setActor } from "@/lib/db";
+import { hashPassword, passwordMatches, passwordProblem } from "@/lib/password";
+import { clear, hit, RULES, waitText } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request";
 import { safeLocalPath } from "@/lib/safe-redirect";
-import { createSession, destroySession } from "@/lib/session";
+import { createSession, destroySession, getPasswordSession, knownDevice } from "@/lib/session";
 import { formFields } from "@/lib/validation";
 
 const LoginSchema = z.object({
@@ -17,6 +18,8 @@ const LoginSchema = z.object({
   password: z.string().min(1, "Enter your password").max(128, "That password is too long"),
   next: z.string().max(512).optional(),
 });
+
+const HOME = { STUDENT: "/student", TEACHER: "/teacher", ADMIN: "/teacher" } as const;
 
 export type LoginState = { error?: string; field?: "loginId" | "password" } | undefined;
 
@@ -29,26 +32,23 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   const { role, password, next } = parsed.data;
   const loginId = role === "STUDENT" ? parsed.data.loginId.toUpperCase() : parsed.data.loginId.toLowerCase();
 
-  // Rate limits, checked BEFORE bcrypt (which is slow on purpose).
-  // Per IP: every attempt counts. Per account: only failures count, from any IP.
-  // The account key is used whether or not the account exists, so the limit
-  // itself never reveals which IDs are real.
-  const ipKey = `login-ip:${(await clientIp()) ?? "unknown"}`;
-  const accountKey = `login-account:${loginId}`;
-  const byIp = hit(ipKey, RULES.loginIp);
-  const byAccount = check(accountKey, RULES.loginAccount);
-  if (!byIp.ok || !byAccount.ok) {
-    const wait = !byIp.ok ? byIp.retryAfterSec : byAccount.ok ? 0 : byAccount.retryAfterSec;
-    return { error: `Too many sign-in attempts. Try again in ${waitText(wait)}.` };
-  }
+  // Rate limits, counted BEFORE the slow password check, so many guesses sent at the same moment
+  // can't all slip in before the first one is counted. Per IP: every attempt. Per account: cleared
+  // by a success. The account key is used whether or not the account exists, so the limit itself
+  // never reveals which IDs are real.
+  const user = await db.user.findUnique({ where: { loginId }, omit: { passwordHash: false } });
+  const device = user && (await knownDevice(user.id));
+  const accountKey = device ? `login-device:${device}` : `login-account:${loginId}`;
+  const byIp = hit(`login-ip:${(await clientIp()) ?? "unknown"}`, RULES.loginIp);
+  const byAccount = hit(accountKey, RULES.loginAccount);
+  const refused = !byIp.ok ? byIp : !byAccount.ok ? byAccount : null;
+  if (refused) return { error: `Too many sign-in attempts. Try again in ${waitText(refused.retryAfterSec)}.` };
 
-  const user = await db.user.findUnique({ where: { loginId } });
-  // Same message for unknown user and wrong password (no account enumeration).
-  const ok = user && (await bcrypt.compare(password, user.passwordHash));
-  if (!user || !ok) {
-    hit(accountKey, RULES.loginAccount);
-    return { error: "That ID and password don't match." };
-  }
+  // Same work and same message for an unknown ID and a wrong password (no account enumeration).
+  const ok = await passwordMatches(password, user?.passwordHash);
+  const who = user?.id ?? "unknown"; // never what was typed: people type passwords into the wrong box
+  await audit({ actorUserId: who, action: ok ? "LOGIN_OK" : "LOGIN_FAIL", targetType: "User", targetId: who });
+  if (!user || !ok) return { error: "That ID and password don't match." };
   clear(accountKey);
   if (user.role !== role && user.role !== "ADMIN") {
     return {
@@ -56,11 +56,55 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     };
   }
 
-  await createSession({ userId: user.id, role: user.role, name: user.name }, user.sessionVersion);
+  await createSession(user.id, user.sessionVersion);
   // Re-render from the root so this person's theme and backdrop apply at once (the root
   // layout otherwise survives client navigation with the previous person's look).
   revalidatePath("/", "layout");
-  redirect(safeLocalPath(next, user.role === "STUDENT" ? "/student" : "/teacher"));
+  if (user.mustChangePassword) redirect(`/password${next ? `?next=${encodeURIComponent(next)}` : ""}`);
+  redirect(safeLocalPath(next, HOME[user.role]));
+}
+
+export type PasswordState = { ok?: true; error?: string; field?: "current" | "password" | "confirm" } | undefined;
+
+const ChangePassword = z.object({
+  current: z.string().min(1, "Enter your current password").max(128),
+  password: z.string().max(256),
+  confirm: z.string().max(256),
+  next: z.string().max(512).optional(),
+});
+
+/**
+ * Change your own password. Asks for the current one, so an unlocked laptop isn't enough. The
+ * database signs out every other device and logs the change (prisma/sql/audit.sql).
+ */
+export async function changePassword(_prev: PasswordState, formData: FormData): Promise<PasswordState> {
+  const me = await getPasswordSession();
+  if (!me) redirect("/login");
+  const parsed = ChangePassword.safeParse(formFields(formData, ["current", "password", "confirm", "next"]));
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return { error: issue?.message ?? "Fill in all three boxes", field: issue?.path[0] as "current" };
+  }
+  const { current, password, confirm, next } = parsed.data;
+
+  const key = `password:${me.userId}`;
+  const rl = hit(key, RULES.loginAccount);
+  if (!rl.ok) return { error: `Too many tries. Try again in ${waitText(rl.retryAfterSec)}.` };
+  const user = await db.user.findUniqueOrThrow({ where: { id: me.userId }, omit: { passwordHash: false } });
+  if (!(await passwordMatches(current, user.passwordHash))) return { error: "That isn't your current password.", field: "current" };
+  const problem = password === current ? "Choose a password you aren't using now." : passwordProblem(password, user);
+  if (problem) return { error: problem, field: "password" };
+  if (password !== confirm) return { error: "The two new passwords don't match.", field: "confirm" };
+
+  const passwordHash = await hashPassword(password);
+  const { sessionVersion } = await db.$transaction(async (tx) => {
+    await setActor(tx, me.userId);
+    return tx.user.update({ where: { id: me.userId }, data: { passwordHash, mustChangePassword: false } });
+  });
+  clear(key);
+  await createSession(me.userId, sessionVersion); // this device stays signed in
+  if (me.mustChangePassword) redirect(safeLocalPath(next, HOME[me.role]));
+  return { ok: true };
 }
 
 export async function logout() {

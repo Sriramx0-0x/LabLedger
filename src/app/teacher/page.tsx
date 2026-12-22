@@ -43,10 +43,7 @@ export default async function TeacherHome() {
           No subjects are assigned to you yet. Ask the admin to add you to a subject.
         </p>
       )}
-      <ul
-        hidden={subjects.length === 0}
-        className="max-w-4xl divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-paper-light"
-      >
+      <ul hidden={subjects.length === 0} className="divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-paper-light">
         {subjects.map((s) => {
           const held = counts.find((x) => x.subjectId === s.id)?._max.labNumber ?? 0;
           const reviews = reviewsBySubject.get(s.id) ?? 0;

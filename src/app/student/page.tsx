@@ -8,7 +8,6 @@ import { AttendanceStrip } from "@/components/student/attendance-strip";
 import { CalendarLauncher } from "@/components/student/calendar/calendar-launcher";
 import { isoWeekday, parse } from "@/components/student/calendar/dates";
 import { Glance, type GlanceItem } from "@/components/student/glance";
-import { IdCard } from "@/components/student/id-card";
 import { LabTable } from "@/components/student/lab-table";
 import { LabTools } from "@/components/student/lab-tools";
 import { ProgressChart } from "@/components/student/progress-chart";
@@ -116,14 +115,10 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
     const vals = mine.map((m) => m[f]).filter((v): v is number => v != null);
     return { field: f, avg: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null };
   });
-  const best = summary.scores.reduce<{ labNumber: number; score: number } | null>(
-    (b, s) => (s.score != null && (!b || s.score > b.score) ? { labNumber: s.labNumber, score: s.score } : b),
-    null,
-  );
 
-  // first name only, sized to fit its column so it never runs under the hanging card
+  // first name only, sized so a long name still fits on one line
   const first = student.name.trim().split(/\s+/)[0] ?? student.name;
-  const nameSize = `min(clamp(3.4rem, 2.2rem + 4.6vw, 6.2rem), ${Math.floor(560 / Math.max(first.length + 1, 6))}px)`;
+  const nameSize = `min(clamp(2.6rem, 1.9rem + 3vw, 4.4rem), ${Math.floor(900 / Math.max(first.length + 1, 6))}px)`;
   const live = mine.find((m) => m.live)?.labNumber ?? null;
 
   /* ---------------- at a glance ---------------- */
@@ -183,106 +178,91 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   ];
 
   return (
-    <>
-      <AccountMenu session={session} detail={student.usn} />
-      <main className="relative mx-auto flex w-full max-w-[var(--container)] flex-col px-4 pb-20 sm:px-8">
-        {/* ---------- hero: name, the hanging card, the figures ---------- */}
-        <section
-          aria-label="You"
-          className="grid items-center gap-x-10 gap-y-6 pt-20 lg:grid-cols-[minmax(0,1fr)_360px_minmax(0,1fr)] lg:pt-0"
-        >
-          <header className="text-center lg:pb-16 lg:text-left">
-            <h1 className="break-words leading-[0.95] font-bold tracking-[-0.03em] text-ink" style={{ fontSize: nameSize }}>
-              {first}
-            </h1>
-            <p className="mt-4 text-[0.9375rem] text-ink-2">
-              {STREAM_LABEL[section.stream]} {section.name}, batch {student.batch.number}, {YEAR_LABEL(section.year)}
-            </p>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
-              <CalendarLauncher data={calendar} />
-              <LabTools
-                upcoming={upcoming ? { labNumber: upcoming.labNumber, subject: upcoming.subject, startsAt: upcoming.startsAt } : null}
-              />
+    <main className="relative mx-auto flex w-full max-w-[var(--container)] flex-col px-4 pb-20 sm:px-8">
+      {/* ---------- top: who you are and the headline figures ---------- */}
+      <section aria-label="You" className="pt-16 sm:pt-20">
+        <header className="min-w-0">
+          <h1 className="gilt break-words leading-[0.95] font-bold tracking-[-0.03em] text-ink" style={{ fontSize: nameSize }}>
+            Hi {first}
+          </h1>
+          <p className="mt-4 text-[0.9375rem] text-ink-2">
+            {STREAM_LABEL[section.stream]} {section.name}, batch {student.batch.number}, {YEAR_LABEL(section.year)}
+          </p>
+          {/* the dock: your account (profile, settings, log out), calendar and reminders in one bar.
+                The children keep their own buttons; the dock just flattens them into one surface. */}
+          <nav
+            aria-label="Your account and tools"
+            className="mt-6 inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-rule bg-paper-light/95 p-1.5 shadow-card backdrop-blur-sm [&>button]:rounded-xl [&>button]:border-0 [&>button]:bg-transparent [&>button]:shadow-none [&>button:hover]:bg-paper-deep"
+          >
+            <AccountMenu session={session} detail={student.usn} inline />
+            <span aria-hidden className="mx-1 hidden h-9 w-px bg-rule sm:block" />
+            <CalendarLauncher data={calendar} />
+            <LabTools
+              upcoming={upcoming ? { labNumber: upcoming.labNumber, subject: upcoming.subject, startsAt: upcoming.startsAt } : null}
+            />
+          </nav>
+          {subjects.length > 1 && subject && (
+            <div className="mt-4 flex">
+              <SubjectSwitch subjects={subjects.map((s) => ({ code: s.code, name: s.name }))} current={subject.code} />
             </div>
-            {subjects.length > 1 && subject && (
-              <div className="mt-4 flex justify-center lg:justify-start">
-                <SubjectSwitch subjects={subjects.map((s) => ({ code: s.code, name: s.name }))} current={subject.code} />
-              </div>
-            )}
-          </header>
+          )}
+        </header>
+        <Glance items={glance} layout="row" className="mt-8" />
+      </section>
 
-          <div>
-            <IdCard
-              name={student.name}
-              usn={student.usn}
-              photoUrl={student.photoUrl}
-              programme={STREAM_LABEL[section.stream]}
-              section={section.name}
-              batch={student.batch.number}
-              year={YEAR_LABEL(section.year)}
-              subject={subject?.name ?? "No labs yet"}
-              summary={summary}
-              maxMark={max}
-              best={best}
-            />
-          </div>
+      {/* ---------- the centrepiece: you against the class average (opens in 3D on the first visit) ---------- */}
+      <Spotlight label="Your scores compared with the class average" className="mt-8">
+        <ProgressChart
+          mine={summary.scores}
+          classAvg={classAvg}
+          maxMark={max}
+          yourAverage={summary.average}
+          subject={subject?.name ?? ""}
+          intro
+          figures={false}
+        />
+      </Spotlight>
 
-          <Glance items={glance} className="mx-auto w-full max-w-md lg:max-w-[270px] lg:pb-10" />
+      {/* ---------- right under it: attendance, and how the marks add up ---------- */}
+      <div className="mt-8 grid items-stretch gap-8 lg:grid-cols-2">
+        <AttendanceStrip scores={summary.scores} attendance={summary.attendance} total={subject?.labCount ?? 12} live={live} />
+        <ComponentBars components={components} maxMark={max} />
+      </div>
+
+      {/* ---------- the lab programs (C), when the teacher has published any ---------- */}
+      {subject && problems.length > 0 && (
+        <section aria-labelledby="programs-h" className="mt-14">
+          <h2 id="programs-h" className="text-2xl font-bold">
+            Lab programs
+          </h2>
+          <ul className="mt-4 divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-paper-light">
+            {problems.map((p) => {
+              const m = mine.find((x) => x.labNumber === p.labNumber);
+              const on = m?.live;
+              return (
+                <li key={p.labNumber}>
+                  <Link
+                    href={`/student/code/${p.labNumber}?subject=${subject.code.toLowerCase()}`}
+                    className="group flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4 transition-colors hover:bg-paper-deep/60"
+                  >
+                    <span className="w-16 shrink-0 font-semibold text-ink-2">Lab {p.labNumber}</span>
+                    <span className="min-w-0 flex-1 font-semibold text-ink group-hover:text-pen">{p.title}</span>
+                    {on && <span className="rounded-md bg-redpen px-2 py-0.5 text-sm font-semibold text-primary-foreground">On now</span>}
+                    <span className="text-[0.9375rem] text-ink-2 tabular-nums">
+                      {m?.codeMark != null ? `Best ${m.codeMark} / ${max}` : "Not submitted"}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </section>
+      )}
 
-        {/* ---------- the lab programs (C), when the teacher has published any ---------- */}
-        {subject && problems.length > 0 && (
-          <section aria-labelledby="programs-h" className="mt-14">
-            <h2 id="programs-h" className="text-2xl font-bold">
-              Lab programs
-            </h2>
-            <ul className="mt-4 divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-paper-light">
-              {problems.map((p) => {
-                const m = mine.find((x) => x.labNumber === p.labNumber);
-                const on = m?.live;
-                return (
-                  <li key={p.labNumber}>
-                    <Link
-                      href={`/student/code/${p.labNumber}?subject=${subject.code.toLowerCase()}`}
-                      className="group flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4 transition-colors hover:bg-paper-deep/60"
-                    >
-                      <span className="w-16 shrink-0 font-semibold text-ink-2">Lab {p.labNumber}</span>
-                      <span className="min-w-0 flex-1 font-semibold text-ink group-hover:text-pen">{p.title}</span>
-                      {on && <span className="rounded-md bg-redpen px-2 py-0.5 text-sm font-semibold text-primary-foreground">On now</span>}
-                      <span className="text-[0.9375rem] text-ink-2 tabular-nums">
-                        {m?.codeMark != null ? `Best ${m.codeMark} / ${max}` : "Not submitted"}
-                      </span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-
-        {/* ---------- below the card: attendance, then how the marks add up ---------- */}
-        <div className="mt-14 space-y-8">
-          <div className="grid items-stretch gap-8 lg:grid-cols-2">
-            <AttendanceStrip scores={summary.scores} attendance={summary.attendance} total={subject?.labCount ?? 12} live={live} />
-            <ComponentBars components={components} maxMark={max} />
-          </div>
-
-          <Spotlight label="Your scores compared with the class average">
-            <ProgressChart
-              mine={summary.scores}
-              classAvg={classAvg}
-              maxMark={max}
-              yourAverage={summary.average}
-              subject={subject?.name ?? ""}
-            />
-          </Spotlight>
-        </div>
-
-        <Reveal className="mt-16 w-full">
-          <LabTable rows={mine} maxMark={max} />
-        </Reveal>
-      </main>
-    </>
+      <Reveal className="mt-16 w-full">
+        <LabTable rows={mine} maxMark={max} />
+      </Reveal>
+    </main>
   );
 }
 

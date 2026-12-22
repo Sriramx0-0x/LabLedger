@@ -1,0 +1,154 @@
+/* The leather desk top behind every page, the code printed on it, and the gold lettering that shares its lamp.
+ * The leather was rendered in Blender (.claude/team/desk). */
+:root {
+  --leather: url(/desk/leather-pale.webp);
+  --cast: 0.13; /* how dark a card's shadow is */
+  --dye: transparent; /* the palette's leather colour; the rendered blue without one */
+  --gilt: #1b3767, #2b518f 45%, #16305c;
+  --glint: #6f9ae6, rgb(111 154 230 / 0.6) 45%;
+}
+:root[data-theme="dark"] {
+  --leather: url(/desk/leather-dark.webp);
+  --cast: 0.42;
+  --gilt: #efc27f, #d49a4b 45%, #eab871;
+  --glint: #fff3d0, rgb(255 226 160 / 0.6) 45%;
+}
+@media (max-width: 640px) {
+  :root {
+    --leather: url(/desk/leather-pale-tall.webp);
+  }
+  :root[data-theme="dark"] {
+    --leather: url(/desk/leather-dark-tall.webp);
+  }
+}
+/* also on the swatches in Settings, so each shows its own leather */
+[data-palette="INK"] {
+  --dye: transparent;
+}
+[data-palette="OCEAN"] {
+  --dye: #2c6274;
+}
+[data-palette="MINT"] {
+  --dye: #2f6249;
+}
+[data-palette="SUNSET"] {
+  --dye: #80543a;
+}
+[data-palette="ORCHID"] {
+  --dye: #5d4a7e;
+}
+[data-palette="MONO"] {
+  --dye: #808080;
+}
+
+/* "color" keeps the grain's light and dark and takes only the hue from --dye */
+.leather {
+  background:
+    linear-gradient(var(--dye) 0 0),
+    var(--leather) center / cover;
+  background-blend-mode: color;
+}
+.desk-top,
+.desk-code {
+  position: fixed;
+  inset: 0;
+  z-index: -20;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.desk-code {
+  z-index: -10;
+  font-family: var(--font-mono); /* read by backdrop.tsx to draw the letters */
+}
+/* The name of the figure under the mouse. Touch screens have no hover, so they go without. */
+.desk-note {
+  position: fixed;
+  z-index: 5;
+  width: max-content;
+  max-width: 16rem;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 0.6rem;
+  background: var(--paper-light);
+  color: var(--ink);
+  font-size: 0.95rem;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+  translate: -50% 0;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.desk-note[data-above] {
+  translate: -50% -100%;
+}
+.desk-note[data-on] {
+  opacity: 1;
+}
+.desk-note b {
+  display: block;
+}
+@media (hover: none) {
+  .desk-note {
+    display: none;
+  }
+}
+@media print {
+  .desk-top,
+  .desk-note,
+  .desk-code {
+    display: none;
+  }
+}
+
+/* The desk is lighter in some places than in others, so grey text standing on it is a shade stronger there than on a card. */
+:root {
+  --card-ink-2: var(--ink-2);
+  --card-ink-3: var(--ink-3);
+  --desk-ink: #2c3038;
+}
+:root[data-theme="dark"] {
+  --desk-ink: var(--card-ink-2);
+}
+main {
+  --ink-2: var(--desk-ink);
+  --ink-3: var(--desk-ink);
+}
+main [class*="bg-paper-light"] {
+  --ink-2: var(--card-ink-2);
+  --ink-3: var(--card-ink-3);
+}
+
+/* Cards lie on the leather: they throw a shadow away from the window (top left) and catch its light on that edge.
+ * In the components layer, so any shadow class on the card itself wins. */
+@layer components {
+  main .bg-paper-light.border:not(.bg-paper-light *) {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.07),
+      0.2rem 0.3rem 0.5rem rgb(6 9 18 / var(--cast)),
+      0.7rem 1.1rem 2rem rgb(6 9 18 / var(--cast));
+  }
+}
+
+/* A title stamped into the leather in gold (dark) or blue enamel (light). It shines where the lamp is.
+ * Only for titles that stand on the bare desk. */
+.gilt {
+  width: fit-content;
+  padding-block-end: 0.16em; /* the tails of g and y: only the box is painted */
+  margin-block-end: -0.16em;
+}
+@media screen and (forced-colors: none) and (prefers-contrast: no-preference) {
+  .gilt {
+    color: transparent;
+    background:
+      radial-gradient(circle 7rem at var(--glint-x, -50%) var(--glint-y, -50%), var(--glint), transparent),
+      linear-gradient(105deg, var(--gilt));
+    background-clip: text;
+    filter: drop-shadow(0 -1px 0 rgb(0 0 0 / 0.35)) drop-shadow(0 1.5px 1px rgb(0 0 0 / 0.55));
+  }
+  :root[data-theme="light"] .gilt {
+    filter: drop-shadow(0 1px 0 rgb(255 255 255 / 0.8));
+  }
+}

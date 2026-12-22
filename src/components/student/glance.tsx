@@ -1,7 +1,7 @@
 /**
- * The figures beside the hanging ID card: average, against the class,
- * attendance, and the next lab. One list, no animation: the ID card is the
- * moving thing on this screen.
+ * The student's headline figures: average, against the class, attendance, and
+ * the next lab. One strip, no animation: the chart below is the moving thing.
+ * "row" lays them side by side (two per row on phones).
  */
 import { ArrowDown, ArrowUp } from "@phosphor-icons/react/dist/ssr";
 import type { ReactNode } from "react";
@@ -17,11 +17,18 @@ export type GlanceItem = {
   icon?: "up" | "down";
 };
 
-export function Glance({ items, className }: { items: GlanceItem[]; className?: string }) {
+export function Glance({ items, className, layout = "list" }: { items: GlanceItem[]; className?: string; layout?: "list" | "row" }) {
+  const row = layout === "row";
   return (
-    <dl className={cn("grid divide-y divide-rule overflow-hidden rounded-lg border border-rule bg-paper-light", className)}>
+    <dl
+      className={cn(
+        "grid overflow-hidden rounded-lg border border-rule bg-paper-light",
+        row ? "grid-cols-2 gap-px bg-rule lg:grid-cols-4" : "divide-y divide-rule",
+        className,
+      )}
+    >
       {items.map((it) => (
-        <div key={it.key} className="px-4 py-3">
+        <div key={it.key} className={cn("px-4 py-3", row && "bg-paper-light sm:px-5 sm:py-4")}>
           <dt className="text-sm text-ink-2">{it.label}</dt>
           <dd className="mt-0.5">
             <span className="flex items-center gap-1.5 text-2xl leading-tight font-bold tabular-nums" style={{ color: it.color }}>

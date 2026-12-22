@@ -16,6 +16,7 @@ const b64 = (s: string | undefined) => (s ? Buffer.from(s, "base64").toString("u
 /**
  * Parse the sandbox's lines. Payloads are base64, so nothing a student's program
  * prints can pass for a result line. Anything that doesn't match is ignored.
+ * Only the FIRST compile line counts: it is written before any student code has run.
  */
 export function parseRunnerOutput(text: string): RawRun | null {
   let compiled: boolean | null = null;
@@ -23,7 +24,7 @@ export function parseRunnerOutput(text: string): RawRun | null {
   const tests: RawTest[] = [];
   for (const line of text.split("\n")) {
     const parts = line.split(" ");
-    if (parts[0] === "COMPILE" && (parts[1] === "ok" || parts[1] === "fail")) {
+    if (compiled == null && parts[0] === "COMPILE" && (parts[1] === "ok" || parts[1] === "fail")) {
       compiled = parts[1] === "ok";
       compileLog = b64(parts[2]);
     } else if (parts[0] === "TEST" && parts.length >= 3 && /^\d{3}$/.test(parts[1] ?? "") && /^\d{1,3}$/.test(parts[2] ?? "")) {

@@ -22,5 +22,5 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   const buf = await readFile(file).catch(() => null);
   if (!buf) return NextResponse.json({ error: "Photo missing" }, { status: 404 });
-  return new NextResponse(new Uint8Array(buf), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" } });
+  return new NextResponse(new Uint8Array(buf), { headers: { "Content-Type": "image/jpeg" } });
 }

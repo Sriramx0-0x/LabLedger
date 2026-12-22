@@ -3,9 +3,8 @@ import { execSync } from "node:child_process";
  * DEMO SEED: every name, USN and mark here is fake.
  * Replace with the real roster before launch (see docs/product.md → "Going live").
  *
- * Demo logins:
- *   Teacher  teacher@labledger.dev / teacher123
- *   Student  1LL26CS001          / student123
+ * It deletes everything first, so it refuses to run on anything but demo data (prisma/demo.ts has
+ * that check and the demo logins).
  */
 
 import { randomBytes } from "node:crypto";
@@ -14,9 +13,12 @@ import path from "node:path";
 import { PrismaClient, type Stream } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { ProblemFile } from "../src/lib/problems";
+import { DEMO, refuseToWipe } from "./demo";
 
 // The seed wipes and rebuilds data, so it runs as the OWNER (the app's own role can't).
-const db = new PrismaClient({ datasourceUrl: process.env.DATABASE_OWNER_URL ?? process.env.DATABASE_URL });
+const url = process.env.DATABASE_OWNER_URL;
+if (!url) throw new Error("DATABASE_OWNER_URL is not set (see .env.example)");
+const db = new PrismaClient({ datasourceUrl: url });
 
 const STREAMS: { stream: Stream; sections: string[]; code: string }[] = [
   { stream: "CSE", sections: ["A", "B", "C", "D", "E", "F", "G", "H"], code: "CS" },
@@ -108,7 +110,8 @@ function markFor(profile: number, maxMark: number) {
 // Tables whose rows the database protects with triggers (prisma/sql/audit.sql).
 const PROTECTED = ['"MarkEdit"', '"AuditEvent"', '"LabEntry"'];
 
-async function main() {
+async function main(url: string) {
+  await refuseToWipe(db, url);
   // Make sure the database rules exist (safe to re-run), so dev and tests always run with them.
   execSync("pnpm -s db:sql", { stdio: "inherit" });
 
@@ -154,17 +157,18 @@ async function main() {
 
   const teacherUser = await db.user.create({
     data: {
-      loginId: "teacher@labledger.dev",
+      loginId: DEMO.teacher.loginId,
       name: "Prof. Lakshmi Varadan",
       role: "TEACHER",
-      passwordHash: await bcrypt.hash("teacher123", 10),
+      passwordHash: await bcrypt.hash(DEMO.teacher.password, 10),
+      mustChangePassword: false, // demo only: real accounts start with true
       teacher: { create: { subjects: { create: subjects.map((s) => ({ subjectId: s.id })) } } },
     },
     include: { teacher: true },
   });
   const teacherId = teacherUser.teacher!.id;
 
-  const studentHash = await bcrypt.hash("student123", 10);
+  const studentHash = await bcrypt.hash(DEMO.student.password, 10);
 
   for (const year of [1, 2, 3, 4]) {
     const admit = String(27 - year).padStart(2, "0");
@@ -178,7 +182,7 @@ async function main() {
           const students = [];
           for (let i = 0; i < STUDENTS_PER_BATCH; i++) {
             const usn = `1LL${admit}${code}${String(roll++).padStart(3, "0")}`;
-            const isDemo = usn === "1LL26CS001";
+            const isDemo = usn === DEMO.student.loginId;
             const fullName = isDemo ? "Aarav Krishnan" : `${pick(FIRST)} ${pick(LAST)}`;
             students.push(
               await db.student.create({
@@ -188,7 +192,13 @@ async function main() {
                   batch: { connect: { id: batch.id } },
                   ...(isDemo && {
                     user: {
-                      create: { loginId: usn, name: fullName, role: "STUDENT" as const, passwordHash: studentHash },
+                      create: {
+                        loginId: usn,
+                        name: fullName,
+                        role: "STUDENT" as const,
+                        passwordHash: studentHash,
+                        mustChangePassword: false,
+                      },
                     },
                   }),
                 },
@@ -238,7 +248,7 @@ async function main() {
     }
   }
 
-  const demo = await db.student.findUnique({ where: { usn: "1LL26CS001" } });
+  const demo = await db.student.findUnique({ where: { usn: DEMO.student.loginId } });
   if (demo) {
     await db.studentNote.createMany({
       data: [
@@ -310,7 +320,7 @@ async function main() {
   console.log(`Seeded ${counts[0]} students, ${counts[1]} lab entries.`);
 }
 
-main()
+main(url)
   .catch((e) => {
     console.error(e);
     process.exit(1);

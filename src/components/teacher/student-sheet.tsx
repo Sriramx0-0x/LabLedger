@@ -60,7 +60,7 @@ export function StudentSheet({
                     {row.name}
                   </DialogPrimitive.Title>
                   <DialogPrimitive.Description className="mt-1 text-[0.9375em] text-ink-2">
-                    <span className="font-mono">{row.usn}</span>. Came to {att.attended} of {att.held} labs ({att.pct}%).
+                    <span className="type-usn">{row.usn}</span>. Came to {att.attended} of {att.held} labs ({att.pct}%).
                   </DialogPrimitive.Description>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     <StatusPills flags={flagsFor(row, maxMark)} withOk />

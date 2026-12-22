@@ -1,6 +1,6 @@
 "use client";
 /**
- * Sign-in as a choice between two notebooks, with an iOS "app launch" feel:
+ * Sign-in as a choice between two real-looking books on a desk (pictures and sizes: desk.css).
  *
  *   tap a book ─▶ it lifts, the other book recedes, the cover swings open
  *              ─▶ the inside page grows out of the book into the sign-in sheet
@@ -8,34 +8,33 @@
  *   "Not a …?" ─▶ the exact reverse: content fades, sheet shrinks back into
  *                 the book, the cover swings shut.
  */
-import { ArrowLeft, ChalkboardTeacher, Student } from "@phosphor-icons/react";
+import { ArrowLeft } from "@phosphor-icons/react";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
-import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { type LoginState, login } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { pulse } from "@/lib/appearance";
 import { cn } from "@/lib/utils";
+import "./desk.css";
 
 type Role = "TEACHER" | "STUDENT";
 
-const ROLES: Record<Role, { title: string; note: string; idLabel: string; idHint: string; color: string; Icon: typeof Student }> = {
+const ROLES: Record<Role, { title: string; note: string; idLabel: string; idHint: string; color: string }> = {
   TEACHER: {
     title: "Teacher",
     note: "Run labs and keep the marks ledger",
     idLabel: "College email",
     idHint: "name@college.edu",
-    color: "var(--pen-blue)",
-    Icon: ChalkboardTeacher,
+    color: "#1d3a63",
   },
   STUDENT: {
     title: "Student",
     note: "Check in to labs and see your marks",
     idLabel: "USN",
     idHint: "1LL26CS001",
-    color: "var(--pen-red)",
-    Icon: Student,
+    color: "#8c1c18",
   },
 };
 
@@ -43,7 +42,8 @@ const ROLES: Record<Role, { title: string; note: string; idLabel: string; idHint
 const LAUNCH = { type: "spring", stiffness: 260, damping: 31, mass: 0.9 } as const;
 const spring = { type: "spring", stiffness: 240, damping: 22 } as const;
 const COVER_OPEN_MS = 340;
-const RADIUS = 26;
+const RADIUS = 14;
+const TILT: Record<Role, number> = { TEACHER: -2.2, STUDENT: 1.8 };
 
 export function LoginFlow({ next, initialRole, scanning }: { next?: string; initialRole: Role | null; scanning: boolean }) {
   const [role, setRole] = useState<Role | null>(initialRole);
@@ -52,6 +52,7 @@ export function LoginFlow({ next, initialRole, scanning }: { next?: string; init
   const [closing, setClosing] = useState(false);
   const [state, action, pending] = useActionState<LoginState, FormData>(login, undefined);
   const timer = useRef<number | undefined>(undefined);
+  const [owner, setOwner] = useState(""); // the USN or email, also written on the nameplate
   const pushed = useRef(false); // did *we* add the ?as= history entry?
 
   /** URL for this screen, keeping ?next= (QR scans come back here). */
@@ -67,6 +68,8 @@ export function LoginFlow({ next, initialRole, scanning }: { next?: string; init
     if (opening) return;
     setReturning(null);
     setOpening(r);
+    pulse(document.querySelector(`[data-book="${r}"]`), "open");
+    setOwner("");
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       setRole(r);
@@ -148,22 +151,22 @@ export function LoginFlow({ next, initialRole, scanning }: { next?: string; init
   return (
     <div className="w-full">
       <motion.div
-        className="mb-10 text-center"
-        animate={{ opacity: opening ? 0.35 : 1, scale: opening ? 0.98 : 1 }}
+        className="mb-[calc(2.4*var(--cm))] flex flex-col items-center text-center"
+        animate={{ opacity: opening ? 0.4 : 1 }}
         transition={{ duration: 0.3 }}
       >
-        <h1 className="text-[clamp(2.2rem,1.6rem+2.6vw,3.4rem)] leading-tight font-bold tracking-[-0.02em]">
-          {scanning ? "Sign in to check in" : "Sign in"}
-        </h1>
-        <p className="mx-auto mt-3 max-w-[46ch] text-lg text-ink-2">
-          {scanning ? "Use your USN and password. You'll go straight back to today's lab." : "Are you a teacher or a student?"}
-        </p>
+        <h1 className="gilt text-[clamp(2.25rem,1.5rem+2.4vw,3.5rem)] leading-none font-bold">LabLedger</h1>
+        {(scanning || !role) && (
+          <p className="desk-line mt-3 text-lg font-semibold sm:text-xl">
+            {scanning ? "Sign in and you'll go straight back to today's lab." : "Open your book to sign in."}
+          </p>
+        )}
       </motion.div>
 
       <LayoutGroup id="login">
         <div className="relative">
           {!role ? (
-            <div key="choose" className="mx-auto grid max-w-2xl gap-6 sm:grid-cols-2">
+            <div key="choose" className="relative mx-auto flex w-fit gap-[calc(3.6*var(--cm))]">
               {(Object.keys(ROLES) as Role[]).map((r, i) => (
                 <Book
                   key={r}
@@ -177,112 +180,128 @@ export function LoginFlow({ next, initialRole, scanning }: { next?: string; init
               ))}
             </div>
           ) : (
-            <div key="form" className="mx-auto max-w-md">
-              <motion.div
-                layoutId={`sheet-${role}`}
-                transition={LAUNCH}
-                style={{ borderRadius: RADIUS }}
-                className="paper-object ruled relative overflow-hidden border border-ink/15 bg-paper-light shadow-card"
-                data-focus-zone
-              >
-                <span aria-hidden className="absolute inset-y-0 left-0 w-3" style={{ background: ROLES[role].color }} />
+            <div key="form" data-book={role} className="relative z-30 mx-auto w-full max-w-md lg:left-56">
+              <div className="relative">
                 <motion.div
-                  className="py-8 pl-16 pr-7"
-                  initial={{ opacity: 0, y: 14, scale: 0.98 }}
-                  animate={closing ? { opacity: 0, scale: 0.98 } : { opacity: 1, y: 0, scale: 1 }}
-                  transition={closing ? { duration: 0.12 } : { delay: 0.22, duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                  aria-hidden
+                  className="desk-board absolute -inset-2 rounded-xl lg:-left-[calc(100%+0.5rem)]"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: closing ? 0 : 1 }}
+                  transition={{ duration: closing ? 0.12 : 0.2 }}
                 >
-                  <div className="mb-5 flex items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={goBack}
-                      className="group inline-flex cursor-pointer items-center gap-2 rounded-full border border-ink/15 bg-paper-light py-1 pl-1 pr-3.5 text-sm font-semibold shadow-card transition-transform duration-150 hover:-translate-x-0.5 active:translate-x-0 active:translate-y-px active:shadow-none"
-                    >
-                      <span className="flex size-7 items-center justify-center rounded-full bg-ink text-paper-light transition-transform group-hover:-translate-x-0.5">
-                        <ArrowLeft weight="bold" size={14} />
-                      </span>
-                      Not a {ROLES[role].title.toLowerCase()}? Go back
-                    </button>
-                    <kbd className="hidden rounded border border-ink/15 px-1.5 py-0.5 font-mono text-[10px] text-ink-3 sm:inline">Esc</kbd>
+                  <div className="desk-endpaper absolute inset-y-2 left-2 hidden w-[calc(50%-0.5rem)] flex-col items-center justify-center rounded-l-lg px-12 text-center lg:flex">
+                    <p className="type-section text-ink">This book belongs to</p>
+                    <p className="mt-6 h-12 w-full truncate border-b border-[var(--rule-strong)] font-hand text-3xl text-[#1d3a8a]">
+                      {owner}
+                    </p>
                   </div>
-                  <h2 className="font-display text-3xl font-semibold">{ROLES[role].title} sign in</h2>
-
-                  <form action={action} className="mt-6 space-y-5" noValidate>
-                    <input type="hidden" name="role" value={role} />
-                    {next && <input type="hidden" name="next" value={next} />}
-                    <div className="space-y-2">
-                      <Label htmlFor="loginId" className="font-semibold">
-                        {ROLES[role].idLabel}
-                      </Label>
-                      <Input
-                        id="loginId"
-                        name="loginId"
-                        autoComplete="username"
-                        placeholder={ROLES[role].idHint}
-                        autoCapitalize={role === "STUDENT" ? "characters" : "none"}
-                        className={cn(role === "STUDENT" && "font-mono uppercase")}
-                        aria-invalid={state?.field === "loginId" || undefined}
-                        enterKeyHint="next"
-                        onKeyDown={onFieldKey("loginId")}
-                        required
-                        autoFocus
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="password" className="font-semibold">
-                        Password
-                      </Label>
-                      <Input
-                        id="password"
-                        name="password"
-                        type="password"
-                        autoComplete="current-password"
-                        aria-invalid={state?.field === "password" || undefined}
-                        enterKeyHint="go"
-                        onKeyDown={onFieldKey("password")}
-                        required
-                      />
-                    </div>
-                    <AnimatePresence>
-                      {state?.error && (
-                        <motion.p
-                          role="alert"
-                          initial={{ opacity: 0, y: -6, rotate: -1 }}
-                          animate={{ opacity: 1, y: 0, rotate: 0, x: [0, -6, 6, -3, 0] }}
-                          exit={{ opacity: 0 }}
-                          className="text-sm leading-tight text-redpen"
-                        >
-                          {state.error}
-                        </motion.p>
-                      )}
-                    </AnimatePresence>
-                    <Button type="submit" size="lg" className="w-full" disabled={pending}>
-                      {pending ? "Checking…" : "Sign in"}
-                    </Button>
-                  </form>
                 </motion.div>
-              </motion.div>
+                <motion.div
+                  layoutId={`sheet-${role}`}
+                  transition={LAUNCH}
+                  style={{ borderRadius: RADIUS }}
+                  className="paper-object desk-sheet relative overflow-hidden lg:!rounded-l-none"
+                  data-focus-zone
+                >
+                  <motion.div
+                    className="px-7 py-8 sm:pr-9 sm:pl-12"
+                    initial={{ opacity: 0, y: 14, scale: 0.98 }}
+                    animate={closing ? { opacity: 0, scale: 0.98 } : { opacity: 1, y: 0, scale: 1 }}
+                    transition={closing ? { duration: 0.12 } : { delay: 0.22, duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <div className="mb-5 flex items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={goBack}
+                        className="group inline-flex cursor-pointer items-center gap-2 rounded-full border border-ink/15 bg-paper-light py-1 pl-1 pr-3.5 text-sm font-semibold shadow-card transition-transform duration-150 hover:-translate-x-0.5 active:translate-x-0 active:translate-y-px active:shadow-none"
+                      >
+                        <span className="flex size-7 items-center justify-center rounded-full bg-ink text-paper-light transition-transform group-hover:-translate-x-0.5">
+                          <ArrowLeft weight="bold" size={14} />
+                        </span>
+                        Not a {ROLES[role].title.toLowerCase()}? Go back
+                      </button>
+                      <kbd className="hidden rounded border border-ink/15 px-1.5 py-0.5 font-mono text-[10px] text-ink-3 sm:inline">
+                        Esc
+                      </kbd>
+                    </div>
+                    <h2 className="font-display text-3xl font-semibold">{ROLES[role].title} sign in</h2>
 
-              <DemoNote role={role} hidden={closing} />
+                    <form action={action} className="mt-6 space-y-5" noValidate>
+                      <input type="hidden" name="role" value={role} />
+                      {next && <input type="hidden" name="next" value={next} />}
+                      <div className="space-y-2">
+                        <Label htmlFor="loginId" className="font-semibold">
+                          {ROLES[role].idLabel}
+                        </Label>
+                        <Input
+                          id="loginId"
+                          value={owner} // kept after a wrong password (React empties a form once its action has run)
+                          name="loginId"
+                          autoComplete="username"
+                          placeholder={ROLES[role].idHint}
+                          autoCapitalize={role === "STUDENT" ? "characters" : "none"}
+                          className={cn(role === "STUDENT" && "type-usn uppercase")}
+                          aria-invalid={state?.field === "loginId" || undefined}
+                          enterKeyHint="next"
+                          onKeyDown={onFieldKey("loginId")}
+                          onChange={(e) => setOwner(role === "STUDENT" ? e.target.value.toUpperCase() : e.target.value)}
+                          required
+                          autoFocus
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="password" className="font-semibold">
+                          Password
+                        </Label>
+                        <Input
+                          id="password"
+                          name="password"
+                          type="password"
+                          autoComplete="current-password"
+                          aria-invalid={state?.field === "password" || undefined}
+                          enterKeyHint="go"
+                          onKeyDown={onFieldKey("password")}
+                          required
+                        />
+                      </div>
+                      <AnimatePresence>
+                        {state?.error && (
+                          <motion.p
+                            role="alert"
+                            initial={{ opacity: 0, y: -6, rotate: -1 }}
+                            animate={{ opacity: 1, y: 0, rotate: 0, x: [0, -6, 6, -3, 0] }}
+                            exit={{ opacity: 0 }}
+                            className="text-sm leading-tight text-redpen"
+                          >
+                            {state.error}
+                          </motion.p>
+                        )}
+                      </AnimatePresence>
+                      <Button
+                        type="submit"
+                        size="lg"
+                        className="w-full text-white hover:brightness-115"
+                        style={{ background: ROLES[role].color }}
+                        disabled={pending}
+                      >
+                        {pending ? "Checking…" : "Sign in"}
+                      </Button>
+                    </form>
+                  </motion.div>
+                </motion.div>
+              </div>
+
+              {/* dropped from production builds; `pnpm golive:check` looks for it there */}
+              {process.env.NODE_ENV !== "production" && <DemoNote role={role} hidden={closing} />}
             </div>
           )}
         </div>
       </LayoutGroup>
-
-      <p className="mt-10 text-center text-sm text-ink-3">
-        First time here?{" "}
-        <Link href="/" className="font-medium text-pen underline underline-offset-[3px]">
-          See how LabLedger works
-        </Link>
-      </p>
     </div>
   );
 }
 
-/**
- * A notebook: the inside page (shared with the form via layoutId) sits under
- * a cover that swings open around the spine.
- */
+/** One book: the pages (which grow into the form, via layoutId) under a cover that swings open around the spine. */
 function Book({
   role,
   index,
@@ -299,114 +318,63 @@ function Book({
   onOpen: () => void;
 }) {
   const R = ROLES[role];
-  // 3D only while the cover is moving. Idle books stay flat 2D layers, which the
-  // browser antialiases; 3D-composited layers get jagged edges in Chromium.
-  const [anim3d, setAnim3d] = useState(returning);
-  const live3d = anim3d || opening;
-  useEffect(() => {
-    if (!returning) return;
-    setAnim3d(true);
-    const t = window.setTimeout(() => setAnim3d(false), 1000); // the close keyframes take 0.95 s
-    return () => window.clearTimeout(t);
-  }, [returning]);
-  // Cover faces fade out at the end of the swing (and back in on return).
-  const faceFade = {
-    initial: returning ? { opacity: 0 } : false,
-    animate: { opacity: opening ? [1, 1, 0] : 1 },
-    transition: opening ? { duration: COVER_OPEN_MS / 1000, times: [0, 0.7, 1] } : { duration: 0.15, delay: returning ? 0.3 : 0 },
-  } as const;
+  const [peek, setPeek] = useState(false); // pointed at or focused: the cover lifts a little
   return (
     <motion.div
-      className="paper-object relative"
-      style={{ perspective: live3d ? 1400 : undefined, zIndex: opening ? 2 : 1 }}
-      initial={returning ? false : { opacity: 0, y: 30, scale: 0.9 }}
+      className="relative"
+      style={{ zIndex: opening ? 2 : 1, rotate: TILT[role] }}
+      initial={returning ? false : { opacity: 0, y: -46, scale: 1.12, rotate: TILT[role] * 3 }}
       animate={
         receding
-          ? { opacity: 0, scale: 0.86, y: 10, filter: "blur(6px)" }
-          : {
-              opacity: 1,
-              scale: opening ? 1.04 : 1,
-              y: opening ? -10 : 0,
-              filter: "blur(0px)",
-              transitionEnd: { filter: "none" }, // no filter layer once settled
-            }
+          ? { opacity: 0, scale: 0.94, x: index ? 60 : -60 }
+          : { opacity: 1, scale: opening ? 1.05 : 1, x: 0, y: 0, rotate: opening ? 0 : TILT[role] }
       }
-      transition={{ ...spring, delay: returning || opening || receding ? 0 : 0.08 * index }}
+      transition={{ ...spring, delay: returning || opening || receding ? 0 : 0.12 + 0.12 * index }}
     >
       <motion.button
         type="button"
         onClick={onOpen}
-        aria-label={`Sign in as ${R.title}: ${R.note}`}
-        className="group relative block aspect-[4/5] w-full cursor-pointer text-left"
-        style={{ transformStyle: live3d ? "preserve-3d" : "flat", boxShadow: "0 0 0 1px transparent" }}
-        whileHover={opening ? undefined : { y: -4 }}
-        whileTap={{ scale: 0.97 }}
+        onHoverStart={() => setPeek(true)}
+        onHoverEnd={() => setPeek(false)}
+        onFocus={(e) => setPeek(e.currentTarget.matches(":focus-visible"))}
+        onBlur={() => setPeek(false)}
+        aria-label={`${R.title}: sign in. ${R.note}`}
+        data-book={role}
+        className="desk-book relative block cursor-pointer rounded-lg outline-offset-8 focus-visible:outline-3 focus-visible:outline-[var(--on-desk)]"
+        whileTap={{ scale: 0.985 }}
         transition={spring}
       >
-        {/* back board + the inside page that grows into the form */}
+        <span aria-hidden className="desk-part" style={{ backgroundImage: "var(--base)" }} />
         <motion.span
           aria-hidden
-          className="absolute inset-0 rounded-r-3xl rounded-l-lg border border-ink/15 bg-ink shadow-card [outline:1px_solid_transparent]"
-          style={{ z: live3d ? -2 : 0 }}
-          initial={returning ? { opacity: 0 } : false}
-          animate={{ opacity: opening ? [1, 1, 0] : 1 }}
-          transition={opening ? { duration: COVER_OPEN_MS / 1000, times: [0, 0.6, 1] } : { duration: 0.25, delay: returning ? 0.3 : 0 }}
-        />
-        <motion.div
           layoutId={`sheet-${role}`}
           transition={LAUNCH}
-          style={{ borderRadius: RADIUS }}
-          className="ruled absolute inset-[6px] left-[10px] overflow-hidden border border-ink/15 bg-paper-light [outline:1px_solid_transparent]"
-        >
-          <span aria-hidden className="absolute inset-y-0 left-0 w-3" style={{ background: R.color }} />
-          <span className="absolute left-16 top-10 text-sm font-semibold text-ink-3">{R.title} sign-in</span>
-        </motion.div>
-
-        {/* cover, hinged on the spine */}
-        <motion.div
+          style={{ borderRadius: RADIUS, boxShadow: "none" }}
+          className="desk-sheet absolute inset-[1.5%_4%_2%_2%]"
+        />
+        <motion.span
+          aria-hidden
           className="absolute inset-0 origin-left"
-          style={{ transformStyle: live3d ? "preserve-3d" : "flat", z: live3d ? 2 : 0 }}
+          style={{ transformPerspective: 1500, transformStyle: "preserve-3d" }}
           initial={returning ? { rotateY: -165 } : false}
-          animate={{ rotateY: opening ? -165 : returning ? [-165, -165, 0] : 0 }}
+          animate={{ rotateY: opening ? -165 : returning && !peek ? [-165, -165, 0] : peek ? -13 : 0 }}
           transition={
             opening
               ? { duration: COVER_OPEN_MS / 1000, ease: [0.3, 0, 0.2, 1] }
-              : returning
+              : returning && !peek
                 ? { duration: 0.95, times: [0, 0.4, 1], ease: [0.3, 0, 0.25, 1] }
-                : { duration: 0 }
+                : { type: "spring", stiffness: 170, damping: 20 }
           }
         >
-          <motion.span
-            {...faceFade}
-            className="absolute inset-0 flex flex-col justify-between overflow-hidden rounded-r-3xl rounded-l-lg border border-ink/15 p-7 text-primary-foreground [outline:1px_solid_transparent]"
-            style={{
-              background: R.color,
-              backfaceVisibility: "hidden",
-            }}
-          >
-            <span aria-hidden className="absolute inset-y-0 left-0 w-4 bg-ink/30" />
-            <span aria-hidden className="absolute inset-y-0 left-4 w-px bg-white/20" />
-            <span className="pl-4">
-              <R.Icon size={44} weight="regular" aria-hidden className="mb-4" />
-              <span className="block text-4xl font-bold">{R.title}</span>
-              <span className="mt-1.5 block text-[0.9375rem] text-primary-foreground/85">{R.note}</span>
-            </span>
-            <span className="pl-4 text-sm font-semibold underline decoration-primary-foreground/40 underline-offset-4 group-hover:decoration-primary-foreground">
-              Sign in as a {R.title.toLowerCase()}
-            </span>
-          </motion.span>
-          {/* inside of the cover (seen once it swings open) */}
-          <motion.span
-            {...faceFade}
-            aria-hidden
-            className="absolute inset-0 rounded-l-3xl rounded-r-lg border border-ink/15 [outline:1px_solid_transparent]"
-            style={{
-              backfaceVisibility: "hidden",
-              transform: "rotateY(180deg)",
-              background: `linear-gradient(90deg, color-mix(in oklab, ${R.color} 35%, var(--paper-deep)), var(--paper-deep))`,
-            }}
+          <span className="desk-part [backface-visibility:hidden]" style={{ backgroundImage: "var(--cover)" }}>
+            <span className="desk-foil absolute inset-0" />
+          </span>
+          {/* the inside of the cover, seen once it swings past upright */}
+          <span
+            className="absolute inset-0 rounded-l-2xl rounded-r-md border-[calc(0.7*var(--cm))] bg-[#e9ebee] [backface-visibility:hidden] [transform:rotateY(180deg)]"
+            style={{ borderColor: R.color }}
           />
-        </motion.div>
+        </motion.span>
       </motion.button>
     </motion.div>
   );

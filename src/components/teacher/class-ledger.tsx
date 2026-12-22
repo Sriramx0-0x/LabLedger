@@ -101,7 +101,7 @@ export function ClassLedger({
             initial={{ opacity: 0, y: -10, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10 }}
-            className="mb-5 flex flex-col gap-3 rounded-2xl border border-ink/15 bg-marker px-5 py-4 text-[#1c1914] shadow-card sm:flex-row sm:items-center sm:justify-between"
+            className="mb-5 flex flex-col gap-3 rounded-lg border border-ink/15 bg-marker px-5 py-4 text-[#1c1914] shadow-card sm:flex-row sm:items-center sm:justify-between"
             role="status"
           >
             <p className="flex items-center gap-3">
@@ -127,7 +127,7 @@ export function ClassLedger({
       </AnimatePresence>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="min-w-0 rounded-2xl border border-ink/12 bg-paper-light p-4 shadow-card sm:p-5">
+        <div className="min-w-0 rounded-lg border border-rule bg-paper-light p-4 sm:p-5">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
             <div>
               <h2 className="font-display text-[1.35em] font-semibold">Marks for every lab</h2>
@@ -190,7 +190,8 @@ export function ClassLedger({
             {q.trim() ? `${view.length} of ${rows.length} students match` : `All ${rows.length} students`}
           </p>
 
-          <div className="mt-2 overflow-x-auto rounded-xl border border-rule" data-lenis-prevent>
+          {/* no data-lenis-prevent: it trapped vertical wheel scrolling over the table (see lab-table.tsx) */}
+          <div className="mt-2 overflow-x-auto rounded-xl border border-rule">
             <table className="w-full border-collapse text-[1em]">
               <thead className="bg-paper-deep">
                 <tr className="text-left">
@@ -266,7 +267,7 @@ export function ClassLedger({
                           />
                         </button>
                         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="font-mono text-[0.8125em] text-ink-3">{r.usn}</span>
+                          <span className="type-usn text-[0.8125em] text-ink-3">{r.usn}</span>
                           <StatusPills flags={flags} />
                         </span>
                       </th>
@@ -303,7 +304,7 @@ export function ClassLedger({
               </tbody>
             </table>
           </div>
-          <Legend maxMark={maxMark} />
+          <Legend />
         </div>
 
         <AttentionPanels rows={rows} maxMark={maxMark} onOpen={setOpenId} />
@@ -395,7 +396,7 @@ function MarkCell({
   );
 }
 
-function Legend({ maxMark }: { maxMark: number }) {
+function Legend() {
   const bands = [
     ["poor", "Needs help"],
     ["low", "Below average"],
@@ -418,7 +419,6 @@ function Legend({ maxMark }: { maxMark: number }) {
       <span className="flex items-center gap-1.5">
         <i aria-hidden className="h-3.5 w-7 rounded-[3px] bg-paper-deep" /> Absent
       </span>
-      <span className="text-ink-3">Marks out of {maxMark}</span>
     </div>
   );
 }

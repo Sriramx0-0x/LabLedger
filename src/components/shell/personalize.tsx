@@ -2,29 +2,21 @@
 /**
  * Appearance controls:
  *   ThemeSwitch          System / Light / Dark (everyone)
- *   SettingsPanel        theme and motion for everyone; background, colours and
- *                        pulses for students only (audience comes from the server,
- *                        and saveAppearance refuses them for anyone else)
+ *   SettingsPanel        theme and motion for everyone; the desk's leather for anyone
+ *                        signed in; background and pulses for students only (audience
+ *                        comes from the server, and saveAppearance refuses the
+ *                        rest for anyone else)
  *   BackdropPauseButton  always-visible pause for the moving background (WCAG 2.2.2)
  *
  * The choices are real radio inputs styled as cards: arrow keys, screen-reader
  * "2 of 4, selected" and form semantics come for free.
- * The panel doesn't dim the page, so the backdrop previews live behind it.
+ * The panel doesn't dim the page, so a choice shows on the desk behind it at once.
  */
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Desktop, Moon, Pause, Play, Sun, X } from "@phosphor-icons/react";
 import { type ReactNode, useId } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  BACKDROP_INFO,
-  BACKDROPS,
-  type Backdrop,
-  PALETTE_COLORS,
-  PALETTES,
-  type PaletteName,
-  THEMES,
-  type ThemePref,
-} from "@/lib/appearance";
+import { PALETTE_COLORS, PALETTES, type Strength, type ThemePref } from "@/lib/appearance";
 import { cn } from "@/lib/utils";
 import { useAppearance } from "./appearance-provider";
 
@@ -36,27 +28,35 @@ const THEME_INFO: Record<ThemePref, { label: string; Icon: typeof Sun }> = {
   DARK: { label: "Dark", Icon: Moon },
 };
 
-export function ThemeSwitch({ className }: { className?: string }) {
-  const { appearance, update } = useAppearance();
-  const name = useId();
+const GLOW: Record<Strength, { label: string }> = { QUIET: { label: "Faint" }, NORMAL: { label: "Normal" }, VIVID: { label: "Strong" } };
+
+/** A row of joined radio buttons. */
+function Segments<K extends string>({
+  name,
+  label,
+  options,
+  value,
+  onPick,
+  className,
+}: {
+  name: string;
+  label: string;
+  options: Record<K, { label: string; Icon?: typeof Sun }>;
+  value: K;
+  onPick: (v: K) => void;
+  className?: string;
+}) {
   return (
-    <div role="radiogroup" aria-label="Theme" className={cn("grid grid-cols-3 gap-1 rounded-lg bg-paper-deep p-1", className)}>
-      {THEMES.map((t) => {
-        const { label, Icon } = THEME_INFO[t];
+    <div role="radiogroup" aria-label={label} className={cn("grid grid-cols-3 gap-1 rounded-lg bg-paper-deep p-1", className)}>
+      {(Object.keys(options) as K[]).map((k) => {
+        const { label, Icon } = options[k];
         return (
           <label
-            key={t}
+            key={k}
             className="flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium text-ink-2 transition-colors has-checked:bg-paper-light has-checked:text-ink has-checked:shadow-card has-focus-visible:outline-2 has-focus-visible:outline-pen"
           >
-            <input
-              type="radio"
-              name={name}
-              value={t}
-              checked={appearance.theme === t}
-              onChange={() => update({ theme: t })}
-              className="sr-only"
-            />
-            <Icon size={15} weight="bold" aria-hidden />
+            <input type="radio" name={name} value={k} checked={value === k} onChange={() => onPick(k)} className="sr-only" />
+            {Icon && <Icon size={15} weight="bold" aria-hidden />}
             {label}
           </label>
         );
@@ -65,66 +65,17 @@ export function ThemeSwitch({ className }: { className?: string }) {
   );
 }
 
-/* ───────────── mini previews (5x7 squares) ───────────── */
-
-// cells: [x, y, colour index 0-2, opacity]
-const PREVIEW: Record<Backdrop, [number, number, number, number][]> = {
-  NIGHT_SKY: [
-    [1, 0, 0, 0.5],
-    [5, 1, 0, 0.8],
-    [0, 3, 0, 0.35],
-    [3, 3, 1, 0.5],
-    [6, 4, 0, 0.6],
-    [2, 1, 2, 0.4],
-    [3, 2, 2, 0.7],
-    [4, 2, 2, 1],
-  ],
-  MAZE: [
-    ...[0, 1, 2, 3, 4, 5, 6].map((x) => [x, 0, 0, 0.3] as [number, number, number, number]),
-    [0, 1, 0, 0.3],
-    [4, 1, 0, 0.3],
-    [6, 1, 0, 0.3],
-    ...[0, 1, 2, 4, 5, 6].map((x) => [x, 2, 0, 0.3] as [number, number, number, number]),
-    [2, 3, 0, 0.3],
-    [6, 3, 0, 0.3],
-    ...[0, 1, 2, 3, 4, 5, 6].map((x) => [x, 4, 0, 0.3] as [number, number, number, number]),
-    [0, 0, 2, 1],
-    [0, 1, 2, 1],
-    [0, 2, 2, 1],
-    [1, 2, 2, 1],
-    [2, 2, 2, 1],
-    [2, 3, 2, 1],
-    [2, 4, 2, 1],
-    [3, 4, 2, 1],
-    [4, 4, 2, 1],
-    [5, 4, 2, 1],
-    [6, 4, 2, 1],
-  ],
-  SAND: [
-    [3, 0, 0, 0.8],
-    [3, 1, 0, 0.6],
-    ...[1, 2, 3, 4, 5].map((x) => [x, 3, x % 2, 0.75] as [number, number, number, number]),
-    ...[2, 3, 4].map((x) => [x, 2, 1, 0.75] as [number, number, number, number]),
-    ...[0, 1, 2, 3, 4, 5, 6].map((x) => [x, 4, 2, 0.75] as [number, number, number, number]),
-  ],
-  STILL: [],
-};
-
-function Preview({ kind, colors }: { kind: Backdrop; colors: readonly string[] }) {
-  // useId has characters like ":" or "«" that break url(#...); keep it plain
-  const grid = `pv${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+export function ThemeSwitch({ className }: { className?: string }) {
+  const { appearance, update } = useAppearance();
   return (
-    <svg aria-hidden viewBox="0 0 70 50" className="h-auto w-full rounded-md bg-paper">
-      <defs>
-        <pattern id={grid} width="10" height="10" patternUnits="userSpaceOnUse">
-          <path d="M10 0H0V10" fill="none" stroke="currentColor" strokeOpacity="0.12" strokeWidth="0.6" />
-        </pattern>
-      </defs>
-      <rect width="70" height="50" fill={`url(#${grid})`} className="text-ink" />
-      {PREVIEW[kind].map(([x, y, c, o]) => (
-        <rect key={`${x}-${y}-${c}`} x={x * 10 + 1} y={y * 10 + 1} width="8" height="8" rx="1" fill={colors[c]} opacity={o} />
-      ))}
-    </svg>
+    <Segments
+      name={useId()}
+      label="Theme"
+      options={THEME_INFO}
+      value={appearance.theme}
+      onPick={(theme) => update({ theme })}
+      className={className}
+    />
   );
 }
 
@@ -172,9 +123,9 @@ function Switch({ checked, onChange, label, hint }: { checked: boolean; onChange
 }
 
 export function SettingsPanel({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const { appearance, resolved, reducedMotion, paused, setPaused, update } = useAppearance();
+  const { appearance, paused, setPaused, update } = useAppearance();
   const student = appearance.audience === "student";
-  const colors = PALETTE_COLORS[appearance.palette][resolved];
+  const signedIn = appearance.audience !== "guest";
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -201,62 +152,40 @@ export function SettingsPanel({ open, onOpenChange }: { open: boolean; onOpenCha
               <ThemeSwitch />
             </Section>
 
-            {student && (
-              <>
-                <Section title="Background" hint="Your theme. Only you see it.">
-                  {reducedMotion && (
-                    <p className="mb-3 rounded-lg bg-paper-deep p-3 text-sm text-ink-2">
-                      Your device asks for reduced motion, so the background stays still whatever you pick.
-                    </p>
-                  )}
-                  <div className="grid grid-cols-2 gap-3">
-                    {BACKDROPS.map((b) => (
-                      <label
-                        key={b}
-                        className="group cursor-pointer rounded-xl border border-ink/12 bg-paper-light p-2.5 transition-[border-color,box-shadow] has-checked:border-pen has-checked:shadow-[0_0_0_1px_var(--pen-blue)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-pen"
-                      >
-                        <input
-                          type="radio"
-                          name="ll-backdrop"
-                          value={b}
-                          checked={appearance.backdrop === b}
-                          onChange={() => update({ backdrop: b })}
-                          className="sr-only"
-                        />
-                        <Preview kind={b} colors={colors} />
-                        <span className="mt-2 block text-sm font-medium">{BACKDROP_INFO[b].label}</span>
-                        <span className="mt-0.5 block text-xs leading-snug text-ink-2">{BACKDROP_INFO[b].blurb}</span>
-                      </label>
-                    ))}
-                  </div>
-                </Section>
+            {signedIn && (
+              <Section title="Desk leather" hint="Colours the desk behind every page, and the pages to match.">
+                <div className="grid grid-cols-3 gap-2">
+                  {PALETTES.map((p) => (
+                    <label
+                      key={p}
+                      className="cursor-pointer rounded-xl border border-ink/12 p-1.5 text-center transition-[border-color,box-shadow] has-checked:border-pen has-checked:shadow-[0_0_0_1px_var(--pen-blue)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-pen"
+                    >
+                      <input
+                        type="radio"
+                        name="ll-palette"
+                        value={p}
+                        checked={appearance.palette === p}
+                        onChange={() => update({ palette: p })}
+                        className="sr-only"
+                      />
+                      <span aria-hidden data-palette={p} className="leather block h-14 rounded-lg [background-size:40rem]" />
+                      <span className="mt-1.5 block text-xs font-medium">{PALETTE_COLORS[p].label}</span>
+                    </label>
+                  ))}
+                </div>
+              </Section>
+            )}
 
-                <Section title="Colours" hint="Tints the page and the squares. Each set has its own light and dark version.">
-                  <div className="grid grid-cols-3 gap-2">
-                    {PALETTES.map((p: PaletteName) => (
-                      <label
-                        key={p}
-                        className="flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-ink/12 bg-paper-light px-2 py-2.5 transition-[border-color,box-shadow] has-checked:border-pen has-checked:shadow-[0_0_0_1px_var(--pen-blue)] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-pen"
-                      >
-                        <input
-                          type="radio"
-                          name="ll-palette"
-                          value={p}
-                          checked={appearance.palette === p}
-                          onChange={() => update({ palette: p })}
-                          className="sr-only"
-                        />
-                        <span aria-hidden className="flex gap-1">
-                          {PALETTE_COLORS[p][resolved].map((c) => (
-                            <span key={c} className="size-3.5 rounded-[3px]" style={{ background: c }} />
-                          ))}
-                        </span>
-                        <span className="text-xs font-medium">{PALETTE_COLORS[p].label}</span>
-                      </label>
-                    ))}
-                  </div>
-                </Section>
-              </>
+            {student && (
+              <Section title="Background">
+                <Segments
+                  name="ll-strength"
+                  options={GLOW}
+                  value={appearance.strength}
+                  onPick={(strength) => update({ strength })}
+                  label="Background"
+                />
+              </Section>
             )}
 
             <Section title="Motion">
@@ -266,10 +195,15 @@ export function SettingsPanel({ open, onOpenChange }: { open: boolean; onOpenCha
                     checked={appearance.pulses}
                     onChange={(v) => update({ pulses: v })}
                     label="Event pulses"
-                    hint="A green glow when you check in to a lab."
+                    hint="A green ring runs through the code when you check in to a lab."
                   />
                 )}
-                <Switch checked={paused} onChange={setPaused} label="Pause the background" hint="Freezes it on this device only." />
+                <Switch
+                  checked={paused}
+                  onChange={setPaused}
+                  label="Keep the background still"
+                  hint="Stops the moving figures, on this device only."
+                />
               </div>
             </Section>
           </div>
@@ -282,8 +216,8 @@ export function SettingsPanel({ open, onOpenChange }: { open: boolean; onOpenCha
 /* ───────────── pause button ───────────── */
 
 export function BackdropPauseButton() {
-  const { appearance, reducedMotion, paused, setPaused } = useAppearance();
-  if (reducedMotion || (appearance.audience === "student" && appearance.backdrop === "STILL")) return null;
+  const { reducedMotion, paused, setPaused } = useAppearance();
+  if (reducedMotion) return null;
   const label = paused ? "Play background animation" : "Pause background animation";
   return (
     <button

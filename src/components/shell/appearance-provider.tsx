@@ -4,7 +4,7 @@
  *
  * Changes apply instantly (optimistic update) and are saved in the background;
  * if the server refuses, just the keys that failed roll back and a toast says why.
- * Themes (scene, colours, pulses) are for students; staff can only switch light/dark
+ * Students can change everything; staff colours and light/dark; visitors light/dark
  * (the server enforces that too, in saveAppearance).
  * "Pause motion" is per device (localStorage), not per account: it's about the
  * screen in front of you, like a lab projector.
@@ -12,7 +12,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { saveAppearance } from "@/app/actions/appearance";
-import type { Appearance, AppearanceInput } from "@/lib/appearance";
+import { type Appearance, type AppearanceInput, htmlAttrs } from "@/lib/appearance";
 import type { AppearanceState } from "@/lib/appearance-server";
 import { applyTheme, onSystemThemeChange, type ResolvedTheme } from "@/lib/theme";
 
@@ -44,14 +44,16 @@ export function AppearanceProvider({ initial, children }: { initial: AppearanceS
   // A new person signed in or out: the server sent a different starting point.
   useEffect(() => setAppearance(initial), [initial]);
 
-  // Students' colours tint the whole page (tokens.css keys off these). A layout effect, so it lands
-  // before the backdrop's own (passive) effect reads the colours back: children's effects run first.
+  // Colours, font, corners and text size are attributes on <html> that the stylesheets key off. A layout
+  // effect, so it lands before the backdrop's own (passive) effect reads the colours back. data-theme is
+  // left to applyTheme below, which resolves "System".
   useLayoutEffect(() => {
-    const html = document.documentElement;
-    html.dataset.audience = appearance.audience;
-    if (appearance.audience === "student") html.dataset.palette = appearance.palette;
-    else delete html.dataset.palette;
-  }, [appearance.audience, appearance.palette]);
+    for (const [name, value] of Object.entries(htmlAttrs(appearance))) {
+      if (name === "data-theme") continue;
+      if (value) document.documentElement.setAttribute(name, value);
+      else document.documentElement.removeAttribute(name);
+    }
+  }, [appearance]);
 
   // Show the chosen theme, and follow the OS while the choice is "System".
   useEffect(() => {

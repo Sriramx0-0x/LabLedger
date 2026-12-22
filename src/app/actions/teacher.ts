@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 // Every action below starts with an authz helper (src/lib/authz.ts): it checks who
 // is signed in BEFORE any query about the request, then checks ownership.
+import { audit } from "@/lib/audit";
 import { AuthzError, currentUser, teacherLab, teacherLabStudent, teacherSheet, teacherSubjectBatch } from "@/lib/authz";
 import { db } from "@/lib/db";
 import { MARK_FIELDS } from "@/lib/marks";
@@ -26,7 +27,7 @@ const StartLab = z.object({
 /** Opens (or re-opens) the session for one lab of one batch, then shows the QR screen. */
 export async function startLab(formData: FormData) {
   const { subjectId, batchId, labNumber } = StartLab.parse(formFields(formData, ["subjectId", "batchId", "labNumber"]));
-  const { teacher, subject } = await teacherSubjectBatch(subjectId, batchId);
+  const { session: me, teacher, subject } = await teacherSubjectBatch(subjectId, batchId);
   if (labNumber > subject.labCount) throw new Error("Lab number out of range");
   const existing = await db.labSession.findUnique({
     where: { subjectId_batchId_labNumber: { subjectId, batchId, labNumber } },
@@ -34,17 +35,22 @@ export async function startLab(formData: FormData) {
   });
   if (existing?.lockedAt) throw new Error(LOCKED);
 
-  // One live lab per batch at a time.
-  await db.labSession.updateMany({
-    where: { batchId, status: "OPEN", NOT: { labNumber, subjectId } },
-    data: { status: "CLOSED", closedAt: new Date() },
+  const id = await db.$transaction(async (tx) => {
+    // One live lab per batch at a time.
+    await tx.labSession.updateMany({
+      where: { batchId, status: "OPEN", NOT: { labNumber, subjectId } },
+      data: { status: "CLOSED", closedAt: new Date() },
+    });
+    const secret = randomBytes(32).toString("hex");
+    const lab = await tx.labSession.upsert({
+      where: { subjectId_batchId_labNumber: { subjectId, batchId, labNumber } },
+      create: { subjectId, batchId, labNumber, teacherId: teacher.id, secret },
+      update: { status: "OPEN", closedAt: null, lastHeartbeat: new Date(), secret },
+    });
+    await audit({ actorUserId: me.userId, action: "LAB_OPEN", targetType: "LabSession", targetId: lab.id }, tx);
+    return lab.id;
   });
-  const session = await db.labSession.upsert({
-    where: { subjectId_batchId_labNumber: { subjectId, batchId, labNumber } },
-    create: { subjectId, batchId, labNumber, teacherId: teacher.id, secret: randomBytes(32).toString("hex") },
-    update: { status: "OPEN", closedAt: null, lastHeartbeat: new Date(), secret: randomBytes(32).toString("hex") },
-  });
-  redirect(`/teacher/session/${session.id}`);
+  redirect(`/teacher/session/${id}`);
 }
 
 const Mark = OptionalMark;
@@ -138,8 +144,11 @@ export async function updateEntry(_prev: EntryState, formData: FormData): Promis
 
 export async function closeLab(formData: FormData) {
   const id = Id.parse(formData.get("sessionId"));
-  await teacherLab(id);
-  await db.labSession.update({ where: { id }, data: { status: "CLOSED", closedAt: new Date() } });
+  const { session: me } = await teacherLab(id);
+  await db.$transaction(async (tx) => {
+    await tx.labSession.update({ where: { id }, data: { status: "CLOSED", closedAt: new Date() } });
+    await audit({ actorUserId: me.userId, action: "LAB_END", targetType: "LabSession", targetId: id }, tx);
+  });
   redirect(safeLocalPath(formData.get("back"), "/teacher"));
 }
 
@@ -235,13 +244,10 @@ export async function lockLab(_prev: LockState, formData: FormData): Promise<Loc
   }
   if (ctx.lab.status !== "CLOSED") return { error: "End the lab before locking its marks." };
   if (ctx.lab.lockedAt) return { ok: true };
-  const ip = await clientIp();
-  await db.$transaction([
-    db.labSession.update({ where: { id: id.data }, data: { lockedAt: new Date(), lockedById: ctx.teacher.id } }),
-    db.auditEvent.create({
-      data: { actorUserId: ctx.session.userId, action: "LAB_LOCK", targetType: "LabSession", targetId: id.data, ip },
-    }),
-  ]);
+  await db.$transaction(async (tx) => {
+    await tx.labSession.update({ where: { id: id.data }, data: { lockedAt: new Date(), lockedById: ctx.teacher.id } });
+    await audit({ actorUserId: ctx.session.userId, action: "LAB_LOCK", targetType: "LabSession", targetId: id.data }, tx);
+  });
   revalidatePath("/teacher", "layout");
   return { ok: true };
 }
@@ -265,13 +271,10 @@ export async function unlockLab(_prev: LockState, formData: FormData): Promise<L
     throw e;
   }
   if (!(await db.labSession.findUnique({ where: { id: sessionId }, select: { id: true } }))) return { error: "Not found" };
-  const ip = await clientIp();
-  await db.$transaction([
-    db.labSession.update({ where: { id: sessionId }, data: { lockedAt: null, lockedById: null } }),
-    db.auditEvent.create({
-      data: { actorUserId: user.userId, action: "LAB_UNLOCK", targetType: "LabSession", targetId: sessionId, reason, ip },
-    }),
-  ]);
+  await db.$transaction(async (tx) => {
+    await tx.labSession.update({ where: { id: sessionId }, data: { lockedAt: null, lockedById: null } });
+    await audit({ actorUserId: user.userId, action: "LAB_UNLOCK", targetType: "LabSession", targetId: sessionId, reason }, tx);
+  });
   revalidatePath("/teacher", "layout");
   return { ok: true };
 }

@@ -76,6 +76,60 @@ BEGIN
   END IF;
 END $$;
 
+-- ───────────── 4. Marks saved by a student's own request ─────────────
+-- A student's photo or program may FILL a mark, never change one: the first record/test mark stands,
+-- the code mark only goes up, and one set by a teacher isn't touched. Every such write is logged with
+-- who and from where (app.user_id and app.ip, set by asStudent()), so no code path can skip the log.
+CREATE OR REPLACE FUNCTION labledger_student_entry() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  change text;
+BEGIN
+  IF session_user <> 'labledger_student' THEN RETURN NULL; END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF (OLD."recordMark" IS NOT NULL AND NEW."recordMark" IS DISTINCT FROM OLD."recordMark")
+       OR (OLD."testMark" IS NOT NULL AND NEW."testMark" IS DISTINCT FROM OLD."testMark")
+       OR (NEW."codeMark" IS DISTINCT FROM OLD."codeMark"
+           AND (OLD."codeMarkByTeacher" OR NEW."codeMark" IS NULL OR NEW."codeMark" < OLD."codeMark")) THEN
+      RAISE EXCEPTION 'a saved mark can only be changed by a teacher' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    SELECT string_agg(format('%s: %s to %s', field, COALESCE(was::text, 'none'), now), '; ') INTO change
+    FROM (VALUES ('recordMark', OLD."recordMark", NEW."recordMark"), ('testMark', OLD."testMark", NEW."testMark"),
+                 ('codeMark', OLD."codeMark", NEW."codeMark")) AS m(field, was, now)
+    WHERE was IS DISTINCT FROM now;
+    IF change IS NULL THEN RETURN NULL; END IF;
+  END IF;
+  INSERT INTO "AuditEvent" (id, "actorUserId", action, "targetType", "targetId", reason, ip)
+  VALUES (gen_random_uuid()::text, current_setting('app.user_id'), CASE TG_OP WHEN 'INSERT' THEN 'CHECK_IN' ELSE 'MARK_AUTO' END,
+          'LabEntry', NEW.id, change, NULLIF(current_setting('app.ip', true), ''));
+  RETURN NULL;
+END;
+$$;
+DROP TRIGGER IF EXISTS labentry_student ON "LabEntry";
+CREATE TRIGGER labentry_student AFTER INSERT OR UPDATE ON "LabEntry"
+  FOR EACH ROW EXECUTE FUNCTION labledger_student_entry();
+
+-- ───────────── 5. A new password signs out every device and is logged ─────────────
+-- The app may only change the password of the person whose request it is.
+CREATE OR REPLACE FUNCTION labledger_password_changed() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  actor text := NULLIF(current_setting('app.user_id', true), '');
+BEGIN
+  IF session_user = 'labledger_app' AND actor IS DISTINCT FROM OLD.id THEN
+    RAISE EXCEPTION 'people can only change their own password' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  NEW."sessionVersion" := OLD."sessionVersion" + 1;
+  INSERT INTO "AuditEvent" (id, "actorUserId", action, "targetType", "targetId", ip)
+  VALUES (gen_random_uuid()::text, COALESCE(actor, session_user), 'PASSWORD_CHANGE', 'User', OLD.id,
+          NULLIF(current_setting('app.ip', true), ''));
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS user_password_changed ON "User";
+CREATE TRIGGER user_password_changed BEFORE UPDATE ON "User"
+  FOR EACH ROW WHEN (NEW."passwordHash" IS DISTINCT FROM OLD."passwordHash") EXECUTE FUNCTION labledger_password_changed();
+
 -- The rubric's numbers stay in range even if the app were bypassed.
 DO $$
 BEGIN

@@ -7,7 +7,8 @@ import "server-only";
  *
  *   --network=none                 no internet, no reaching our database or other servers
  *   --read-only + small tmpfs      can't change the image; can write only 32 MB of scratch
- *   job folder mounted read-only   sees ONLY this run's main.c and inputs, nothing else on the host
+ *   job folder mounted read-only   sees ONLY this run's main.c, nothing else on the host
+ *   inputs sent after compiling    the compiler can't be made to print a hidden test's input
  *   --user 10001, --cap-drop=ALL,  not root, no special kernel powers, can't gain any (setuid)
  *     no-new-privileges
  *   --memory / --pids-limit /      can't eat the server's RAM, fork-bomb it, or hog every core
@@ -21,12 +22,12 @@ import "server-only";
  */
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseRunnerOutput, type RawRun } from "./judge";
 
-const IMAGE = process.env.RUNNER_IMAGE ?? "localhost/labledger-c-runner:1";
+const IMAGE = process.env.RUNNER_IMAGE ?? "localhost/labledger-c-runner:2";
 const PODMAN = process.env.RUNNER_PODMAN ?? "podman";
 const CONCURRENCY = Math.max(1, Number(process.env.RUNNER_CONCURRENCY ?? 2));
 const MAX_QUEUE = 40;
@@ -45,6 +46,7 @@ export function podmanArgs(name: string, jobDir: string, timeLimitMs: number): s
   return [
     "run",
     "--rm",
+    "--interactive", // the test inputs come in on stdin
     `--name=${name}`,
     "--network=none",
     "--read-only",
@@ -91,14 +93,11 @@ export async function runC(code: string, inputs: string[], timeLimitMs: number):
   try {
     // world-readable: inside the container the program runs as an unprivileged user
     await chmod(job, 0o755);
-    await mkdir(path.join(job, "tests"), { mode: 0o755 });
     await writeFile(path.join(job, "main.c"), code, { mode: 0o644 });
-    await Promise.all(
-      inputs.map((input, i) => writeFile(path.join(job, "tests", `${String(i).padStart(3, "0")}.in`), input, { mode: 0o644 })),
-    );
-    // compile (~1-2 s) + every test's limit + a second each to kill + slack for container start
+    // compile (10 s at most) + every test's limit + a second each to kill + slack for container start
     const deadline = 15_000 + inputs.length * (timeLimitMs + 1000);
-    const out = await exec(PODMAN, podmanArgs(name, job, timeLimitMs), deadline, name);
+    const stdin = inputs.map((input) => `${Buffer.from(input).toString("base64")}\n`).join("");
+    const out = await exec(PODMAN, podmanArgs(name, job, timeLimitMs), stdin, deadline, name);
     if (out == null) return { error: "unavailable" };
     return parseRunnerOutput(out) ?? { error: "unavailable" };
   } finally {
@@ -107,14 +106,19 @@ export async function runC(code: string, inputs: string[], timeLimitMs: number):
   }
 }
 
-/** Run podman, collect stdout (capped at 4 MB), kill the container if it overruns. null = podman failed. */
-function exec(cmd: string, args: string[], deadlineMs: number, name: string): Promise<string | null> {
+/**
+ * Run podman, collect stdout (capped at 4 MB), kill the container if it overruns. null = podman failed.
+ * `stdin` (the test inputs) is sent only once the first line is in: the compiler has finished by then.
+ */
+function exec(cmd: string, args: string[], stdin: string, deadlineMs: number, name: string): Promise<string | null> {
   return new Promise((resolve) => {
-    const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(cmd, args, { stdio: ["pipe", "pipe", "pipe"] });
+    child.stdin.on("error", () => {}); // the container ended before reading everything
     const chunks: Buffer[] = [];
     let size = 0;
     let stderr = "";
     child.stdout.on("data", (b: Buffer) => {
+      if (b.includes(10) && !child.stdin.writableEnded) child.stdin.end(stdin);
       size += b.length;
       if (size <= 4 * 1024 * 1024) chunks.push(b);
     });

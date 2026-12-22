@@ -76,23 +76,6 @@
     );
 }
 
-/* Paper grain, applied once to the body via a pseudo layer. */
-.grain::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 1;
-  opacity: 0.5;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.3 0 0 0 0 0.22 0 0 0 0 0.1 0 0 0 0.07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-}
-
-/* On dark paper the brown grain would vanish under multiply: lighten instead, faintly. */
-:root[data-theme="dark"] .grain::after {
-  mix-blend-mode: screen;
-  opacity: 0.35;
-}
-
 /* ───────── code runner loader (src/components/student/code/terminal-loader.tsx) ───────── */
 @keyframes term-float {
   0%,
@@ -178,6 +161,117 @@
   }
   .term-shine {
     display: none;
+  }
+}
+
+/* ───────── page loader: the tile hops, the prompt fills in (src/components/shell/nav-loader.tsx) ─────────
+ * One hop is 0.9s; the prompt cycle is 2.7s (three hops), so they line up.
+ * Squash and stretch: wide and short on landing, narrow and tall on take-off. */
+@keyframes term-hop {
+  0% {
+    transform: translateY(0) scale(1.12, 0.86);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); /* fast up, slowing near the top */
+  }
+  12% {
+    transform: translateY(-4px) scale(0.94, 1.08);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  50% {
+    transform: translateY(-22px) scale(1, 1);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3); /* gravity: speeds up on the way down */
+  }
+  88% {
+    transform: translateY(0) scale(0.97, 1.04);
+  }
+  100% {
+    transform: translateY(0) scale(1.12, 0.86);
+  }
+}
+@keyframes term-hop-shadow {
+  0%,
+  88%,
+  100% {
+    transform: scaleX(1.05);
+    opacity: 0.3;
+  }
+  50% {
+    transform: scaleX(0.6);
+    opacity: 0.12;
+  }
+}
+/* ">" draws in, holds, then fades for the next round */
+@keyframes term-fill-chevron {
+  0% {
+    stroke-dashoffset: 40;
+    opacity: 1;
+  }
+  30%,
+  85% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+/* "_" waits for ">", then fills left to right */
+@keyframes term-fill-caret {
+  0%,
+  30% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  55%,
+  85% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+.term--bounce .term-tile {
+  animation: term-hop 0.9s infinite;
+  transform-origin: 50% 85%; /* squash from the base, where it lands */
+}
+.term--bounce .term-shadow {
+  animation: term-hop-shadow 0.9s infinite;
+}
+.term--bounce .term-chevron {
+  animation: term-fill-chevron 2.7s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+.term--bounce .term-caret {
+  animation: term-fill-caret 2.7s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+.term--bounce .term-shine {
+  display: none; /* one idea at a time: the hop and the fill are enough */
+}
+/* Don't flash on fast navigations: stay invisible for 150ms, then fade in. */
+@keyframes page-loader-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.page-loader {
+  animation: page-loader-in 0.25s ease-out 0.15s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .term--bounce .term-tile,
+  .term--bounce .term-shadow,
+  .term--bounce .term-chevron,
+  .term--bounce .term-caret {
+    animation: none;
+  }
+  .term--bounce .term-caret {
+    transform: none;
+  }
+  .page-loader {
+    animation-duration: 0s;
   }
 }
 

@@ -23,7 +23,7 @@ export function AttentionPanels({ rows, maxMark, onOpen }: { rows: LedgerRow[]; 
       data-lenis-prevent
     >
       <Panel
-        title="Needs help with marks"
+        title={help.length === 1 ? "student needs help with marks" : "students need help with marks"}
         count={help.length}
         tone="var(--tier-poor)"
         rule={`2 of the last 3 labs at ${threshold} or below, or an average of ${threshold} or below.`}
@@ -47,9 +47,9 @@ export function AttentionPanels({ rows, maxMark, onOpen }: { rows: LedgerRow[]; 
       </Panel>
 
       <Panel
-        title={`Attendance below ${LOW_ATTENDANCE}%`}
+        title={`${low.length === 1 ? "student is" : "students are"} below ${LOW_ATTENDANCE}% attendance`}
         count={low.length}
-        tone="var(--tier-avg)"
+        tone="var(--ink)"
         rule="One square per lab: green present, red absent."
         empty={`Everyone is at ${LOW_ATTENDANCE}% or above.`}
       >
@@ -86,15 +86,13 @@ function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-ink/12 bg-paper-light px-4 pt-4 pb-2 shadow-card">
-      <h3 className="flex items-center gap-2.5 text-[1.0625em] font-semibold">
-        {title}
-        <b
-          className="grid h-7 min-w-7 place-items-center rounded-full px-1.5 text-[0.875em]"
-          style={{ background: `color-mix(in oklab, ${tone} 22%, var(--paper-light))` }}
-        >
+    <section className="rounded-lg border border-rule bg-paper-light px-4 pt-4 pb-2">
+      {/* the count leads the heading in the panel's colour, instead of a separate bubble */}
+      <h3 className="text-[1.0625em] font-bold">
+        <span className="tabular-nums" style={{ color: count ? tone : undefined }}>
           {count}
-        </b>
+        </span>{" "}
+        {title}
       </h3>
       <p className="mt-0.5 mb-2 text-[0.8125em] text-ink-3">{rule}</p>
       {count === 0 ? <p className="px-1.5 pt-1 pb-3 text-[0.9375em] text-ink-2">{empty}</p> : <ul>{children}</ul>}

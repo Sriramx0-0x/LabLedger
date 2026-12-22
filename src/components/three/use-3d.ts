@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 export type Mode3D = "pending" | "3d" | "flat";
 
 let webgl: { ok: boolean; software: boolean } | null = null;
-function probeWebGL() {
+export function probeWebGL() {
   if (webgl == null) {
     try {
       const c = document.createElement("canvas");

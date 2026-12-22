@@ -4,8 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import { unzip } from "../helpers/unzip";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/audit", () => ({ audit: async () => {} }));
 vi.mock("@/lib/authz", () => ({
   teacherSubjectBatch: vi.fn(async () => ({
+    session: { userId: "t" },
     subject: { code: "BCS103", maxMark: 5 },
     batch: { number: 1, section: { stream: "CSE", name: "A" } },
   })),

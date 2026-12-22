@@ -25,8 +25,8 @@ async function snap(page: Page, name: string) {
   // React has hydrated, so reduced-motion settings apply and entrance fades have finished
   await page.waitForFunction(() => document.documentElement.hasAttribute("data-hydrated"));
   await page.evaluate(() => document.fonts.ready);
-  // the squares backdrop draws on canvas after mount: give it two frames
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  // the code on the desk follows the clock, so no two pictures of it match: leave only the leather
+  await page.evaluate(() => document.querySelector<HTMLElement>(".desk-code")?.style.setProperty("visibility", "hidden"));
   await page.waitForLoadState("networkidle");
   // let any entrance animation finish (infinite ones are frozen by Playwright)
   await page.waitForFunction(() =>
@@ -44,9 +44,17 @@ async function snap(page: Page, name: string) {
 
 test.describe.configure({ mode: "serial" });
 
-test("landing", async ({ page }) => {
+// a small error badge is under the 1% the pictures may differ by, so errors in the page are checked on their own
+let errors: string[] = [];
+test.beforeEach(({ page }) => {
+  errors = [];
+  page.on("pageerror", (e) => errors.push(e.message.slice(0, 300)));
+});
+test.afterEach(() => expect(errors).toEqual([]));
+
+test("the site opens on sign-in", async ({ page }) => {
   await page.goto("/");
-  await snap(page, "landing");
+  await expect(page).toHaveURL(/\/login$/);
 });
 
 test("login: role choice and teacher form", async ({ page }) => {
@@ -203,7 +211,7 @@ test("student: desk calendar with labs, notes and pins", async ({ page }) => {
 
 test("login: Enter moves email → password, only signs in when both are filled; back works", async ({ page }) => {
   await page.goto("/login");
-  await page.getByRole("button", { name: /Sign in as Teacher/ }).click();
+  await page.getByRole("button", { name: /^Teacher: sign in/ }).click();
   await expect(page.locator("#loginId")).toBeFocused();
   await expect(page).toHaveURL(/\/login\?as=teacher$/);
 
@@ -216,13 +224,13 @@ test("login: Enter moves email → password, only signs in when both are filled;
   await expect(page).toHaveURL(/\/login/); // empty password: no submit
 
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: /Sign in as Student/ })).toBeVisible();
-  await page.getByRole("button", { name: /Sign in as Teacher/ }).click();
+  await expect(page.getByRole("button", { name: /^Student: sign in/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Teacher: sign in/ }).click();
   await expect(page).toHaveURL(/\?as=teacher$/);
   await page.goBack();
-  await expect(page.getByRole("button", { name: /Sign in as Student/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Student: sign in/ })).toBeVisible();
 
-  await page.getByRole("button", { name: /Sign in as Teacher/ }).click();
+  await page.getByRole("button", { name: /^Teacher: sign in/ }).click();
   await expect(page.locator("#loginId")).toBeFocused();
   await page.keyboard.type("teacher@labledger.dev");
   await page.keyboard.press("Enter");

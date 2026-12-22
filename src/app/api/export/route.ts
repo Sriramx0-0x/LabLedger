@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { audit } from "@/lib/audit";
 import { authzResponse, teacherSubjectBatch } from "@/lib/authz";
 import { ledgerFor } from "@/lib/batch";
 import { STREAM_LABEL } from "@/lib/college";
@@ -36,7 +37,9 @@ export async function GET(req: NextRequest) {
   } catch (e) {
     return authzResponse(e);
   }
-  const { subject, batch } = ctx;
+  const { session, subject, batch } = ctx;
+  // From here on the class list is a file on someone's laptop: keep a record of who took it.
+  await audit({ actorUserId: session.userId, action: "EXPORT", targetType: "Batch", targetId: batchId, reason: subject.code });
   const { rows, labs } = await ledgerFor(batchId, subjectId, subject.maxMark);
 
   const nCols = 2 + labs.length * 4 + 2;

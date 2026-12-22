@@ -21,7 +21,7 @@ Teachers write each lab mark twice: once on the test sheet or record, then again
 
 ## Information architecture
 ```
-/                       landing: what it is + "I'm a teacher / student"
+/                       goes straight to /login: two books, Teacher and Student
 /login                  choose role (two notebooks) → form
 /teacher                subjects (skipped if only one)
   /[subject]            year
@@ -47,7 +47,7 @@ Teachers write each lab mark twice: once on the test sheet or record, then again
 - Sort by USN, name, average, attendance or trend. Filter by everyone, needs attention, all fives or slipping.
 
 ## Onboarding and conversion
-- Landing says the value in one line, explains it in 3 steps, and has two clear doors.
+- No front page: the site opens on sign-in, with two clear doors.
 - Login: picking a role first means the form shows the right ID field (email vs USN).
 - A student scanning while signed out is sent to login with `?next=`, then straight back to the lab.
 - Every dead end (expired QR, wrong batch, closed lab) says why and what to do next.

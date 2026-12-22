@@ -102,7 +102,7 @@ export function LiveSession({
   if (live?.status === "CLOSED") {
     return (
       <main className="relative mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center px-4 text-center">
-        <h1 className="text-4xl font-bold">Lab {labNumber} has ended</h1>
+        <h1 className="gilt text-4xl font-bold">Lab {labNumber} has ended</h1>
         <p className="mt-3 text-ink-2">Students can no longer scan in or submit sheets.</p>
         <Link href={back} className={cn(buttonVariants({ size: "lg" }), "mt-8")}>
           <ArrowLeft weight="bold" /> Back to the ledger
@@ -115,7 +115,7 @@ export function LiveSession({
     <main className="relative mx-auto grid min-h-dvh w-full max-w-[88rem] items-center gap-10 px-4 pb-12 pt-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:px-10">
       <section className="flex flex-col items-center text-center">
         <p className="text-lg font-semibold text-ink-2">Scan to check in to</p>
-        <h1 className="text-[clamp(3rem,2rem+4vw,6rem)] leading-none font-bold">Lab {labNumber}</h1>
+        <h1 className="gilt text-[clamp(3rem,2rem+4vw,6rem)] leading-none font-bold">Lab {labNumber}</h1>
         <p className="mt-2 text-ink-2">
           {subject}, {group}
         </p>
@@ -226,7 +226,7 @@ export function LiveSession({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold">{r.name}</span>
-                <span className="block font-mono text-[11px] text-ink-3">{r.usn}</span>
+                <span className="block type-usn text-[11px] text-ink-3">{r.usn}</span>
               </span>
               <SheetBadge label="Rec" s={r.record} />
               <SheetBadge label="Test" s={r.test} />

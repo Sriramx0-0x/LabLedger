@@ -47,7 +47,7 @@ export function ReviewDialog({ queue, maxMark, onClose }: { queue: QueueItem[]; 
           <DialogTitle>
             {item?.name}, Lab {item?.labNumber} <span className="text-ink-3">{item?.kind === "RECORD" ? "record" : "test paper"}</span>
           </DialogTitle>
-          <DialogDescription className="font-mono">{item?.usn}</DialogDescription>
+          <DialogDescription className="type-usn">{item?.usn}</DialogDescription>
         </DialogHeader>
         <AnimatePresence mode="wait">
           {item && <ReviewBody key={item.sheetId} item={item} maxMark={maxMark} onDone={next} />}

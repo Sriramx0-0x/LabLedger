@@ -18,6 +18,7 @@ import { LabClock } from "./lab-clock";
 import { TerminalLoader } from "./terminal-loader";
 
 export type LabCodeProps = {
+  studentId: string;
   subjectId: string;
   labNumber: number;
   maxMark: number;
@@ -39,6 +40,7 @@ const LOADER_MIN = () => new Promise((r) => setTimeout(r, 900));
 type Result = { kind: "run"; r: RunOutcome } | { kind: "submit"; r: SubmitOutcome } | null;
 
 export function LabCode({
+  studentId,
   subjectId,
   labNumber,
   maxMark,
@@ -51,7 +53,7 @@ export function LabCode({
   clock,
 }: LabCodeProps) {
   const router = useRouter();
-  const draftKey = `ll-code:${subjectId}:${labNumber}`;
+  const draftKey = `ll-code:${studentId}:${subjectId}:${labNumber}`; // lab PCs are shared: a draft opens only for its writer
   const [code, setCode] = useState(starterCode);
   const [custom, setCustom] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);

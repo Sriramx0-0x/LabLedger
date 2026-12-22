@@ -1,0 +1,105 @@
+/* What lies on the desk at sign-in (the leather and the lamp are the Backdrop's). Every picture in public/desk/ was
+ * rendered in Blender from one scene, by the same light, so the pieces sit together like one photograph.
+ * Everything is sized from --cm, one centimetre of that desk. */
+.desk {
+  --cm: clamp(7.1px, min(1.04vw, 1.62vh), 19px);
+  --on-desk: #14171d;
+  --halo: rgb(255 255 255 / 0.55);
+}
+:root[data-theme="dark"] .desk {
+  --on-desk: #fff;
+  --halo: rgb(8 10 16 / 0.8);
+}
+@media (max-width: 640px) {
+  .desk {
+    --cm: min(1.96vw, 1.5vh);
+  }
+}
+
+.desk-line {
+  color: var(--on-desk);
+  text-shadow:
+    0 0 0.7em var(--halo),
+    0 0 0.25em var(--halo);
+}
+
+/* A book is 21 x 28 cm; its pictures are 30 x 37.5 with the book in the middle, to leave room for the shadow. */
+.desk-book {
+  width: calc(21 * var(--cm));
+  aspect-ratio: 21 / 28;
+}
+.desk-part {
+  position: absolute;
+  inset: -16.96% -21.43%;
+  background: center / 100% 100% no-repeat;
+}
+.desk [data-book="TEACHER"] {
+  --base: url(/desk/teacher-base.webp);
+  --cover: url(/desk/teacher-cover.webp);
+  --foil: url(/desk/teacher-foil.webp);
+  --cloth: url(/desk/teacher-cloth.webp);
+}
+.desk [data-book="STUDENT"] {
+  --base: url(/desk/student-base.webp);
+  --cover: url(/desk/student-cover.webp);
+  --foil: url(/desk/student-foil.webp);
+  --cloth: url(/desk/student-cloth.webp);
+}
+/* Gold only shines where the light meets it: bright copies of the letters, let through where the lamp is.
+ * The letters are the picture and the light is the mask, not the other way round: while a cover tilts, Firefox draws a few
+ * frames without the mask, and then this shows brighter letters instead of a glowing disc. */
+.desk-foil {
+  background: var(--foil) center / 100% 100% no-repeat;
+  mask: radial-gradient(
+    circle calc(13 * var(--cm)) at var(--glint-x, -50%) var(--glint-y, -50%),
+    #000 10%,
+    rgb(0 0 0 / 0.7) 40%,
+    transparent
+  );
+}
+
+/* The open book: a cloth board, the inside of the cover on the left (wide screens), and the page you write on.
+ * Plain white paper in both themes, like the real thing. */
+.desk-sheet {
+  background: linear-gradient(90deg, rgb(20 24 32 / 0.2), rgb(20 24 32 / 0.05) 1rem, transparent 2.6rem), var(--paper-light);
+  /* the edges of the pages underneath */
+  box-shadow:
+    1px 1px 0 #c9ced6,
+    2px 2px 0 #f3f4f6,
+    3px 3px 0 #bcc2cc,
+    4px 4px 0 #eceef1;
+}
+.desk-board {
+  background: var(--cloth) 0 0 / 7.5rem;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    inset 0 -2px 3px rgb(0 0 0 / 0.35),
+    1.1rem 1.4rem 2rem -0.3rem rgb(0 0 0 / 0.6);
+}
+.desk-endpaper {
+  background: linear-gradient(270deg, rgb(20 24 32 / 0.26), rgb(20 24 32 / 0.06) 1.2rem, transparent 3rem), #e8eaee;
+}
+
+:root .desk .desk-sheet.desk-sheet,
+:root .desk .desk-endpaper {
+  --paper-light: #fbfbfc;
+  --rule: #d3d8e0;
+  --rule-strong: #868e9b;
+  --ink: #14171d;
+  --ink-2: #414754;
+  --ink-3: #5a6270;
+}
+/* The clock is written on the desk here, not on a panel of its own. */
+body:has(.desk) > time {
+  --ink: #fff;
+  --ink-3: #fff;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-shadow: 0 0 0.5em rgb(8 10 16 / 0.9);
+}
+:root[data-theme="light"] body:has(.desk) > time {
+  --ink: #14171d;
+  --ink-3: #14171d;
+  text-shadow: 0 0 0.5em #fff;
+}

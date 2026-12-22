@@ -18,7 +18,7 @@ export const RULES = {
    *  share ONE public IP (NAT), so 60 students signing in at lab start must fit. The
    *  per-account limit below is the real brute-force defence. */
   loginIp: { limit: 200, windowMs: 15 * 60_000 },
-  /** FAILED logins for one account (from anywhere); a success clears it */
+  /** password tries for one account (a browser that has signed in to it before counts apart); a success clears it */
   loginAccount: { limit: 5, windowMs: 15 * 60_000 },
   /** wrong QR codes from one student */
   qrBadToken: { limit: 10, windowMs: 10 * 60_000 },
@@ -46,19 +46,13 @@ g.__rateLimit ??= new Map();
 const buckets = g.__rateLimit;
 const MAX_KEYS = 50_000; // memory bound: a flood of random keys can't grow this forever
 
+/** Make room: drop what has expired, and if that isn't enough, the oldest key (a Map keeps insertion order). */
 function prune(now: number) {
   for (const [k, b] of buckets) if (b.resetAt <= now) buckets.delete(k);
+  if (buckets.size >= MAX_KEYS) buckets.delete(buckets.keys().next().value ?? "");
 }
 
 export type Verdict = { ok: true; remaining: number } | { ok: false; retryAfterSec: number };
-
-/** Look without counting: is this key already over its limit? */
-export function check(key: string, rule: Rule, now = Date.now()): Verdict {
-  const b = buckets.get(key);
-  if (!b || b.resetAt <= now) return { ok: true, remaining: rule.limit };
-  if (b.count >= rule.limit) return { ok: false, retryAfterSec: Math.ceil((b.resetAt - now) / 1000) };
-  return { ok: true, remaining: rule.limit - b.count };
-}
 
 /** Count one attempt, then say whether it's allowed. */
 export function hit(key: string, rule: Rule, now = Date.now()): Verdict {

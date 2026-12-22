@@ -23,8 +23,5 @@ export async function GET() {
     }),
   );
   const lab = open.find(isLive);
-  return NextResponse.json(
-    { lab: lab ? { sessionId: lab.id, labNumber: lab.labNumber, subject: lab.subject.name } : null },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return NextResponse.json({ lab: lab ? { sessionId: lab.id, labNumber: lab.labNumber, subject: lab.subject.name } : null });
 }
