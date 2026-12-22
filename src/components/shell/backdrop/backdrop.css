@@ -87,8 +87,13 @@
 .desk-note[data-on] {
   opacity: 1;
 }
-.desk-note b {
+.desk-note :is(b, i) {
   display: block;
+}
+.desk-note i {
+  margin-top: 0.3rem;
+  font-style: normal;
+  color: var(--card-ink-2);
 }
 @media (hover: none) {
   .desk-note {

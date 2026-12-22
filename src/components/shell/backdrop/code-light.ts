@@ -5,7 +5,8 @@
  * Two passes, so it stays cheap: FIELD works out the light once per letter (a picture of about 240 x 80 dots),
  * PRINT then paints each screen pixel by looking up its letter and that light.
  */
-import { type Figure, LAND, type Spin, TOOLS } from "./figures";
+import type { Hand, Spin } from "./demos";
+import { type Figure, LAND, TOOLS } from "./figures";
 
 const PROGRAMS = `#include <stdio.h> int main(void) { int n; scanf("%d", &n); for (int i = 1; i <= 10; i++) printf("%d x %d = %d\\n", n, i, n * i); return 0; } void sort(int a[], int n) { for (int i = 0; i < n - 1; i++) for (int j = 0; j < n - 1 - i; j++) if (a[j] > a[j + 1]) { int t = a[j]; a[j] = a[j + 1]; a[j + 1] = t; } } int search(int a[], int n, int key) { int lo = 0, hi = n - 1; while (lo <= hi) { int mid = (lo + hi) / 2; if (a[mid] == key) return mid; if (a[mid] < key) lo = mid + 1; else hi = mid - 1; } return -1; } struct node { int key; struct node *left, *right; }; struct node *find(struct node *t, int key) { while (t && t->key != key) t = key < t->key ? t->left : t->right; return t; } double mean(double x[], int n) { double s = 0; for (int i = 0; i < n; i++) s += x[i]; return s / n; } double step(double w, double g) { return w - 0.01 * g; } double sigmoid(double z) { return 1 / (1 + exp(-z)); } `;
 const TEXT = 1024; // letters per row of the text picture: the programs, then the programs without their spaces
@@ -17,34 +18,48 @@ const HEAD = "#version 300 es\nprecision highp float;out vec4 O;";
 /** The first pass, with only the figures this page needs. `at` is where a figure's numbers start in `data`. */
 const fieldShader = (figures: (Figure & { at: number })[]) => `${HEAD}
 uniform highp sampler2D data;uniform sampler2D map;
-uniform vec2 view,lamp;uniform float t,calm,glare;uniform vec3 pose[4];uniform vec4 show,turning,age,nextAge;uniform ivec4 now,next;uniform vec2 spin[4];uniform vec4 quiet[${QUIET}];
+uniform vec2 view,lamp;uniform float t,calm,glare;uniform vec3 pose[4];uniform vec4 show,turning,age,nextAge;uniform ivec4 now,next;uniform vec2 spin[4];uniform vec3 hand[4],from[4];uniform vec4 quiet[${QUIET}];
 ${TOOLS}
 float silk(vec2 p){p+=.55*vec2(sin(p.y*.9+t*.21),cos(p.x*.75-t*.17));return .62*sin(p.x*.85+p.y*.55+t*.26)+.36*sin(p.y*1.35-p.x*.5-t*.2);}
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-${figures.map((f, i) => `vec3 f${i}(vec2 u,vec3 l,float fall,float t,vec2 spin){${f.glsl(f.at)}}`).join("\n")}
-vec3 figure(int k,vec2 u,vec3 l,float fall,float t,vec2 spin){${figures.map((_, i) => `if(k==${i})return f${i}(u,l,fall,t,spin);`).join("")}return vec3(0);}
+${figures.map((f, i) => `vec3 f${i}(vec2 u,vec3 l,float fall,float t,vec2 spin,vec3 hand){${f.glsl(f.at)}}`).join("\n")}
+vec3 figure(int k,vec2 u,vec3 l,float fall,float t,vec2 spin,vec3 hand){${figures.map((_, i) => `if(k==${i})return f${i}(u,l,fall,t,spin,hand);`).join("")}return vec3(0);}
 void main(){vec2 cell=vec2(${CW}.,${CH}.),px=(floor(gl_FragCoord.xy)+.5)*cell;px.y=view.y-px.y;vec2 p=px/130.,to=(lamp-px)/130.;float e=.05,h=silk(p),fall=exp(-dot(to,to)*.24);
  vec3 n=normalize(vec3(h-silk(p+vec2(e,0)),h-silk(p+vec2(0,e)),e*1.15));float flow=pow(max(0.,dot(n,normalize(vec3(-.55,-.6,.62)))),3.);
  float room=1.;for(int i=0;i<${QUIET};i++){vec2 o=max(quiet[i].xy-px,px-quiet[i].zw);room=min(room,smoothstep(0.,46.,length(max(o,0.))));}
- float own=hash(px),b=(.035+.15*flow+.32*fall)*glare,gold=smoothstep(.06,.75,fall),on=0.;vec3 l=normalize(vec3(to.x,-to.y,.9));
+ float luck=hash(px),b=(.035+.15*flow+.32*fall)*glare,gold=smoothstep(.06,.75,fall),on=0.;vec3 l=normalize(vec3(to.x,-to.y,.9));
  for(int k=0;k<4;k++){vec2 u=(px-pose[k].xy)/pose[k].z;u.y=-u.y;float far=dot(u,u);if(far>4.4||show[k]<.01)continue;b*=1.-.8*show[k]*smoothstep(4.4,2.4,far)*(1.-.5*fall);
-  // a figure turns into the next one letter by letter; each letter flashes gold as it goes
-  bool gone=own<turning[k];vec3 f=figure(gone?next[k]:now[k],u,l,fall,gone?nextAge[k]:age[k],spin[k]);if(f.z>0.){b=mix(b,f.x*(1.-.45*calm)*glare,show[k]);gold=max(gold*.8,f.y*show[k]);on=step(.5,show[k]);}
+  // a figure turns into the next one letter by letter, in random order or outwards from a click; each flashes gold as it goes
+  float away=(length(u-from[k].xy)-max(0.,length(from[k].xy)-1.6))/3.2,own=mix(luck,.25*luck+.75*clamp(away,0.,1.),from[k].z);
+  bool gone=own<turning[k];vec3 f=figure(gone?next[k]:now[k],u,l,fall,gone?nextAge[k]:age[k],spin[k],hand[k]);if(f.z>0.){b=mix(b,f.x*(1.-.45*calm)*glare,show[k]);gold=max(gold*.8,f.y*show[k]);on=step(.5,show[k]);}
   float flash=step(.001,turning[k])*smoothstep(.08,.0,abs(own-turning[k]))*smoothstep(3.,1.,far)*show[k];b+=.4*flash*glare;gold=max(gold,flash);}
  O=vec4(clamp(b*mix(.06,1.,room),0.,1.),gold,on,clamp(.8*fall+.22*flow,0.,1.));}`;
+/** How fast a ring crosses the desk, in pixels a second. */
+export const RING = 620;
 const PRINT = `${HEAD}
 uniform sampler2D field,letters,text;uniform vec2 grid;uniform vec3 ink,gold,shine,waveColor;uniform vec4 wave;uniform float height,dpr,dark;
 void main(){vec2 cell=vec2(${CW}.,${CH}.),px=vec2(gl_FragCoord.x,height-gl_FragCoord.y)/dpr,id=floor(px/cell),at=px/cell-id;
  vec4 s=texture(field,vec2((id.x+.5)/grid.x,1.-(id.y+.5)/grid.y));
  float code=floor(texture(text,vec2((mod(id.x+id.y*137.,${TEXT}.)+.5)/${TEXT}.,s.b>.5?.75:.25)).r*255.+.5)-32.;
  float letter=texture(letters,(vec2(mod(code,16.),floor(code/16.))+at)/vec2(16.,6.)).r;
- float ring=(length((id+.5)*cell-wave.xy)-wave.z*620.)/90.;ring=wave.w*exp(-ring*ring-wave.z*1.6);
+ float ring=(length((id+.5)*cell-wave.xy)-wave.z*${RING}.)/90.;ring=wave.w*exp(-ring*ring-wave.z*1.6);
  vec3 color=mix(mix(ink,mix(gold,shine,smoothstep(.4,.95,s.r)),s.g),waveColor,clamp(ring*1.5,0.,1.));
  float a=letter*min(1.,s.r+ring*.8),shadow=dark*(1.-max(s.a,ring*.6));O=vec4(color*a,a+shadow*(1.-a));}`;
 
 export type Look = { ink: string; gold: string; shine: string; dark: number; glare: number };
 /** What a corner shows: figure `now`, `turning` (0 to 1) into figure `next`; each has been there for so many seconds. */
-export type Corner = { now: number; next: number; turning: number; age: number; nextAge: number; spin: Spin; grow: number };
+export type Corner = {
+  now: number;
+  next: number;
+  turning: number;
+  age: number;
+  nextAge: number;
+  spin: Spin;
+  grow: number;
+  hand: Hand;
+  /** Where the change spreads from: x, y in the figure's own units, and 1; or 0 for letters in random order. */
+  from: [x: number, y: number, on: number];
+};
 export type Frame = {
   time: number;
   lamp: [number, number];
@@ -65,7 +80,7 @@ export function codeLight(canvas: HTMLCanvasElement, font: string, look: Look, d
   let texels = 0;
   const figures = cast.map((f) => {
     const at = texels;
-    texels += (f.data?.(0, [0, 0]).length ?? 0) / 4;
+    texels += (f.data?.(0, [0, 0], [0, 0, 0, 0]).length ?? 0) / 4;
     return { ...f, at };
   });
   const program = (fragment: string) => {
@@ -191,14 +206,12 @@ export function codeLight(canvas: HTMLCanvasElement, font: string, look: Look, d
       Math.max(0, Math.min(r.bottom, y + half) - Math.max(r.top, y - half));
     return cards.reduce((sum, r) => sum + share(r), 0) / (4 * half * half);
   };
-  /** The corner whose figure is at this point of the page, and where to put its name; undefined if there is none. */
-  const find = (px: number, py: number) => {
-    for (const [k, seen] of show.entries()) {
-      const [x = 0, y = 0, s = 1] = pose.slice(k * 3);
-      if (seen > 0.5 && Math.hypot(px - x, py - y) < s * 1.4)
-        return { corner: k, x, y: k % 2 ? y - s * 1.6 : y + s * 1.45, px: (px - x) / s, py: (py - y) / s };
-    }
-  };
+  /** Every figure on show, measured from a point of the page: how far away the point is in the figure's own units (up is plus). */
+  const around = (px: number, py: number) =>
+    show.flatMap((seen, corner) => {
+      const [x = 0, y = 0, size = 1] = pose.slice(corner * 3);
+      return seen > 0.5 ? [{ corner, x, y, size, at: [(px - x) / size, (y - py) / size] as [number, number] }] : [];
+    });
   const draw = ({ time, lamp, calm, corners, quiet, cards, wave }: Frame) => {
     const ease = before === undefined || before === time ? 1 : 0.1; // a picture that stands still can't fade: it switches
     before = time;
@@ -212,7 +225,7 @@ export function codeLight(canvas: HTMLCanvasElement, font: string, look: Look, d
           ] as const)
         : ([[c.now, c.age]] as const)) {
         const f = figures[id];
-        if (f?.data) data.set(f.data(age, c.spin), f.at * 4);
+        if (f?.data) data.set(f.data(Math.max(0, age), c.spin, c.hand), f.at * 4);
       }
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, texels, 1, 0, gl.RGBA, gl.FLOAT, data);
     zones.fill(-9999);
@@ -253,6 +266,14 @@ export function codeLight(canvas: HTMLCanvasElement, font: string, look: Look, d
       field.at("spin"),
       corners.flatMap((c) => c.spin),
     );
+    gl.uniform3fv(
+      field.at("hand"),
+      corners.flatMap((c) => c.hand.slice(0, 3)),
+    );
+    gl.uniform3fv(
+      field.at("from"),
+      corners.flatMap((c) => c.from),
+    );
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     enter(print.p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -261,5 +282,5 @@ export function codeLight(canvas: HTMLCanvasElement, font: string, look: Look, d
     gl.uniform3fv(print.at("waveColor"), rgb(wave?.color ?? "#000000"));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
-  return { draw, find, seen: show };
+  return { draw, around };
 }

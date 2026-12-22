@@ -5,15 +5,16 @@
  *
  * A corner of the desk has three. The first is the one every page shows; on the sign-in page they turn into each other.
  */
-import { BINS, bars, descent, galton, hanoi, kmeans, network, routes, tree } from "./demos";
+import { BINS, bars, descent, galton, type Hand, hanoi, kmeans, network, routes, type Spin, slide, tree } from "./demos";
 
-export type Spin = [yaw: number, tilt: number];
 export type Figure = {
   name: string;
   says: string;
+  /** What pointing at it does. */
+  play: string;
   /** Numbers for the shader, four at a time; always the same amount. It reads them with D(at + i). */
-  data?: (t: number, spin: Spin) => number[];
-  /** Body of vec3 f(vec2 u, vec3 l, float fall, float t, vec2 spin): u about -1.5 to 1.5, l towards the lamp, t its own clock. */
+  data?: (t: number, spin: Spin, hand: Hand) => number[];
+  /** Body of vec3 f(vec2 u, vec3 l, float fall, float t, vec2 spin, vec3 hand): u about -1.5 to 1.5, l towards the lamp, t its own clock. */
   glsl: (at: number) => string;
 };
 
@@ -45,9 +46,12 @@ vec4 drum(vec3 o,vec3 d,float r,float h){float a=dot(d.xz,d.xz),b=dot(o.xz,d.xz)
 // a pyramid cut into smaller pyramids n times
 float cut(vec3 p,int n){float k=1.;for(int i=0;i<n;i++){if(p.x+p.y<0.)p.xy=-p.yx;if(p.x+p.z<0.)p.xz=-p.zx;if(p.y+p.z<0.)p.yz=-p.zy;p=p*2.-1.;k*=2.;}return (max(abs(p.x+p.y)-p.z,abs(p.x-p.y)+p.z)-1.)/(1.7320508*k);}`;
 
+const SLIDE = "Slide across it to run it forwards and backwards.";
+
 const GRADIENT_DESCENT: Figure = {
   name: "Gradient descent",
   says: "The ball rolls down to the lowest point. This is how AI learns.",
+  play: "Point anywhere to drop the ball there.",
   data: descent,
   glsl: (at) => `LOOK(.62+spin.y,t*.16+spin.x)vec3 ball=D(${at}).xyz;
  vec3 c=o-ball-vec3(0,.17,0);float b=dot(c,d),q=b*b-dot(c,c)+.05;float near=q>0.?-b-sqrt(q):99.;
@@ -60,22 +64,26 @@ const GRADIENT_DESCENT: Figure = {
 const DONUT: Figure = {
   name: "donut.c",
   says: "A famous C program that draws a spinning donut out of letters.",
-  glsl: () => `u*=.8;LOOK(1.+.28*sin(t*.55)+spin.y,t*.5+spin.x)float z=1.3,q=1.;vec3 p=o;for(int i=0;i<40;i++){p=o+d*z;q=length(vec2(length(p.xz)-.86,p.y))-.4;if(q<.01||z>4.7)break;z+=q;}
- if(q>.03)return vec3(0);vec2 c=normalize(p.xz)*.86;vec3 n=normalize(p-vec3(c.x,0,c.y));float light=max(0.,dot(n,s));
- return vec3(.1+.95*pow(light,1.6)+.5*max(0.,dot(n,w))*fall,smoothstep(-.03,.03,p.y-.17-.09*sin(atan(p.x,p.z)*6.)),1.);`,
+  play: "Point at it to take a bite.",
+  glsl: () => `u*=.8;vec2 m=u-hand.xy*.8;float bite=min(length(m),min(length(m-vec2(.3,.16)),length(m-vec2(.2,-.28))))-.32*hand.z;if(bite<0.)return vec3(0);
+ LOOK(1.+.28*sin(t*.55)+spin.y,t*.5+spin.x)float z=1.3,q=1.;vec3 p=o;for(int i=0;i<40;i++){p=o+d*z;q=length(vec2(length(p.xz)-.86,p.y))-.4;if(q<.01||z>4.7)break;z+=q;}
+ if(q>.03)return vec3(0);vec2 c=normalize(p.xz)*.86;vec3 n=normalize(p-vec3(c.x,0,c.y));float light=max(0.,dot(n,s)),crumb=hand.z*smoothstep(.1,.05,bite);
+ return vec3(.1+.95*pow(light,1.6)+.5*max(0.,dot(n,w))*fall+.45*crumb,(1.-crumb)*smoothstep(-.03,.03,p.y-.17-.09*sin(atan(p.x,p.z)*6.)),1.);`,
 };
 
 const MANDELBROT: Figure = {
   name: "The Mandelbrot set",
   says: "One short formula, z² + c, repeated. One of its first pictures was printed in plain characters too.",
-  glsl: () => `vec2 c=flat2(u,spin+vec2(.25*sin(t*.4),.15*sin(t*.31)))*.86+vec2(-.62,0),z=vec2(0);float n=0.;for(int i=0;i<60;i++){z=vec2(z.x*z.x-z.y*z.y,2.*z.x*z.y)+c;if(dot(z,z)>16.)break;n+=1.;}
+  play: "Point at it: every spot has its own Julia set.",
+  glsl: () => `vec2 mid=vec2(-.62,0),p=flat2(u,spin+vec2(.25*sin(t*.4),.15*sin(t*.31)))*.86,c=mix(p,hand.xy*.86,hand.z)+mid,z=p*1.25*hand.z;float n=0.;for(int i=0;i<60;i++){z=vec2(z.x*z.x-z.y*z.y,2.*z.x*z.y)+c;if(dot(z,z)>16.)break;n+=1.;}
  if(n>59.)return vec3(.56+.24*sin(9.*length(z)-t),0,1);n+=1.-log2(log2(dot(z,z))*.5);float k=clamp((n-2.6)/9.,0.,1.),wave=.5+.5*sin(n*1.1-t*1.6);return vec3(k*(.55+.6*wave),k*(.4+.6*wave),step(.06,k));`,
 };
 
 const BUBBLE_SORT: Figure = {
   name: "Bubble sort",
   says: "Compares two neighbours and swaps them if they are in the wrong order.",
-  data: bars,
+  play: SLIDE,
+  data: (t, _, hand) => bars(slide(t, hand, 20)),
   glsl: (at) => `LOOK(.42+spin.y,.42+.16*sin(t*.2)+spin.x)float best=99.,gold=0.;vec3 n=vec3(0);
  for(int i=0;i<8;i++){vec4 bar=D(${at}+i);float h=bar.y*.5;vec3 c=o-vec3(bar.x,h-.85,bar.z),a=(-c-sign(d)*vec3(.145,h,.145))/d,b=(-c+sign(d)*vec3(.145,h,.145))/d;
   float i0=max(a.x,max(a.y,a.z)),i1=min(b.x,min(b.y,b.z));if(i0<i1&&i0<best){best=i0;gold=bar.w;n=-sign(d)*step(a.yzx,a)*step(a.zxy,a);}}
@@ -85,7 +93,8 @@ const BUBBLE_SORT: Figure = {
 const HANOI: Figure = {
   name: "Tower of Hanoi",
   says: "Move the tower one disc at a time, never a big disc on a small one.",
-  data: hanoi,
+  play: SLIDE,
+  data: (t, _, hand) => hanoi(slide(t, hand, 18)),
   glsl: (at) => `LOOK(.38+spin.y,.3*sin(t*.2)+spin.x)vec4 best=vec4(99.);vec2 look=vec2(0);
  for(int i=0;i<3;i++){float x=float(i-1)*.96;vec4 h=drum(o-vec3(x,-.26,0),d,.055,.56);if(h.x<best.x){best=h;look=vec2(.7,0);}h=drum(o-vec3(x,-.86,0),d,.5,.05);if(h.x<best.x){best=h;look=vec2(.62,0);}}
  for(int i=0;i<4;i++){vec4 c=D(${at}+i),h=drum(o-vec3(c.xy,0),d,c.z,.085);if(h.x<best.x){best=h;look=vec2(1.1,c.w);}}
@@ -95,7 +104,8 @@ const HANOI: Figure = {
 const GALTON: Figure = {
   name: "The bell curve",
   says: "Each ball goes left or right by chance. Together they always pile up like this.",
-  data: galton,
+  play: SLIDE,
+  data: (t, _, hand) => galton(slide(t, hand, 22)),
   glsl: (
     at,
   ) => `vec2 p=flat2(u,spin);vec3 r=vec3(0);float row=floor((1.16-p.y)/.17),i=floor(p.x/.34+${BINS / 2}),x=p.x-(i-${(BINS - 1) / 2}.)*.34;
@@ -108,13 +118,15 @@ const GALTON: Figure = {
 const NETWORK: Figure = {
   name: "A neural network",
   says: "Numbers go in on the left, an answer comes out on the right.",
-  data: (t, spin) => network(t, spin[0]),
+  play: "Point at an input to fire it.",
+  data: (t, spin, hand) => network(t, -spin[0], hand),
   glsl: (at) => `return balls(lines(u,${at + 9},20,.32),u,l,fall,${at},9,.215);`,
 };
 
 const INTERNET: Figure = {
   name: "The internet",
   says: "Messages leaving Mysuru, hopping across the world in under a second.",
+  play: "Point at a place to send it a message.",
   data: routes,
   glsl: (at) => `float yaw=.62+t*.075+spin.x,ti=.3+spin.y;LOOK(ti,yaw)float q=dot(u,u);vec3 r=vec3(0);
  if(q<1.32){vec3 p=(o+d*(3.-sqrt(1.32-q)))/1.149;vec2 at=vec2(atan(p.x,p.z),asin(clamp(p.y,-1.,1.)));float land=smoothstep(.4,.6,textureLod(map,vec2(at.x/6.2832+.5,.5-at.y/3.1416),0.).r);
@@ -130,7 +142,8 @@ const INTERNET: Figure = {
 const KMEANS: Figure = {
   name: "Finding groups",
   says: "Each gold centre moves to the middle of its own points until the groups settle.",
-  data: kmeans,
+  play: "Pull a gold centre and watch the points change sides.",
+  data: (t, _, hand) => kmeans(t, hand),
   glsl: (at) =>
     `vec2 p=flat2(u,spin+vec2(.2*sin(t*.3),0));return balls(balls(lines(p,${at + 27},24,.34),p,l,fall,${at},24,.115),p,l,fall,${at + 24},3,.2);`,
 };
@@ -138,15 +151,17 @@ const KMEANS: Figure = {
 const TREE_SEARCH: Figure = {
   name: "Binary tree search",
   says: "Smaller goes left, bigger goes right, until the number is found.",
-  data: (t, spin) => tree(t, spin[0]),
+  play: "Point at a ball at the bottom to search for it.",
+  data: (t, spin, hand) => tree(t, -spin[0], hand),
   glsl: (at) => `return balls(lines(u,${at + 7},6,.5),u,l,fall,${at},7,.25);`,
 };
 
 const FOURIER: Figure = {
   name: "Fourier series",
   says: "Add up more and more spinning circles, and a smooth wave turns square.",
-  glsl: () => `vec2 p=flat2(u,spin)*1.04,c=vec2(-.8,0);float a=t*1.1,b=0.,g=0.,x=p.x-.05,y=0.,slope=0.;
- for(int i=0;i<5;i++){float n=float(2*i+1),on=i==0?1.:smoothstep(0.,1.2,t-3.2*float(i)),r=.62*on/n;if(r<.01)continue;b=max(b,.55*smoothstep(.055,.03,abs(length(p-c)-r)));
+  play: "Slide across it to add or remove circles.",
+  glsl: () => `vec2 p=flat2(u,spin)*1.04,c=vec2(-.8,0);float a=t*1.1,grown=mix(t,clamp(hand.x*.4+.5,0.,1.)*14.4,hand.z),b=0.,g=0.,x=p.x-.05,y=0.,slope=0.;
+ for(int i=0;i<5;i++){float n=float(2*i+1),on=i==0?1.:smoothstep(0.,1.2,grown-3.2*float(i)),r=.62*on/n;if(r<.01)continue;b=max(b,.55*smoothstep(.055,.03,abs(length(p-c)-r)));
   vec2 e=c+r*vec2(cos(n*a),sin(n*a));b=max(b,.85*smoothstep(.05,.03,along(p,c,e).x));c=e;float f=n*(a-x*2.7);y+=r*sin(f);slope-=2.7*n*r*cos(f);}
  if(x>0.&&x<1.45){float on=smoothstep(.075,.045,abs(p.y-y)/sqrt(1.+slope*slope))*smoothstep(1.45,1.,x);if(on>.1){b=max(b,on);g=smoothstep(.9,.1,x);}}
  if(along(p,c,vec2(.05,c.y)).x<.03){b=max(b,.45);g=max(g,.8);}if(length(p-c)<.085){b=1.;g=1.;}return vec3(b,g,step(.08,b));`,
@@ -155,12 +170,13 @@ const FOURIER: Figure = {
 const PYRAMID: Figure = {
   name: "Recursion",
   says: "A pyramid made of smaller pyramids, each made of smaller ones again.",
-  glsl: () => `u*=.92;LOOK(.22+spin.y,t*.3+spin.x)float cycle=mod(t,24.);int n=int(min(4.,cycle/2.6));
+  play: "Move up to cut it finer, down to undo.",
+  glsl: () => `u*=.92;LOOK(.22+spin.y,t*.3+spin.x)float cycle=mod(t,24.);int n=int(clamp(mix(cycle/2.6,2.+hand.y*2.6,hand.z),0.,4.));
  mat3 up=mat3(.7071,-.7071,0,.5774,.5774,.5774,.4082,.4082,-.8165);
  #define PYRAMID(p) (cut(up*((p)+vec3(0,.38,0))/.8,n)*.8)
  float z=1.2,q=1.;vec3 p=o;for(int i=0;i<60;i++){p=o+d*z;q=PYRAMID(p);if(q<.004||z>4.8)break;z+=q;}if(q>.02)return vec3(0);
  vec2 e=vec2(.008,0);vec3 m=normalize(vec3(PYRAMID(p+e.xyy)-PYRAMID(p-e.xyy),PYRAMID(p+e.yxy)-PYRAMID(p-e.yxy),PYRAMID(p+e.yyx)-PYRAMID(p-e.yyx)));
- float fresh=n>0&&cycle<13.?exp(-3.*mod(cycle,2.6)):0.;float light=max(0.,dot(m,s));return vec3(.2+1.05*light*light+.5*max(0.,dot(m,w))*fall+.4*fresh,max(fresh,smoothstep(.8,.95,p.y)),1.);`,
+ float fresh=n>0&&cycle<13.?exp(-3.*mod(cycle,2.6))*(1.-hand.z):0.;float light=max(0.,dot(m,s));return vec3(.2+1.05*light*light+.5*max(0.,dot(m,w))*fall+.4*fresh,max(fresh,smoothstep(.8,.95,p.y)),1.);`,
 };
 
 /** Top left, bottom left, top right, bottom right. On a phone only the second (below the books) and the fourth (above). */

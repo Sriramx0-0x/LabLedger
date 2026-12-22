@@ -4,9 +4,11 @@
  * It lives in the root layout, so it stays put while pages change.
  *   lamp    follows the pointer, and wanders by itself when the pointer rests. It lights the code (code-light.ts)
  *           and the gold (.gilt titles, the books) at the same spot
- *   living  sign-in only: the figures turn into new ones, one corner at a time, and answer the mouse. Everywhere else
- *           they stay as they are, so nothing pulls the eye away from marks or code
- *   wave    a check-in, a new QR code or an opened book sends a ring through the letters ("ll:pulse" events)
+ *   living  sign-in only: the figures turn into new ones, one corner at a time. Point at one to play with it, drag it
+ *           to spin it, click it to change it; a click on the bare desk changes all four. Everywhere else they stay
+ *           as they are, so nothing pulls the eye away from marks or code
+ *   wave    a check-in, a new QR code or an opened book ("ll:pulse" events), or a click on the bare desk at sign-in,
+ *           sends a ring through the letters
  *   held    paused, reduced motion, or no graphics chip: nothing moves by itself; the lamp still follows the pointer
  */
 import { usePathname } from "next/navigation";
@@ -14,7 +16,8 @@ import { useEffect, useRef, useState } from "react";
 import { PALETTE_COLORS, PULSE_COLORS, PULSE_EVENT, type PulseKind, type Strength } from "@/lib/appearance";
 import { probeWebGL } from "../../three/use-3d";
 import { useAppearance } from "../appearance-provider";
-import { type Corner, codeLight, type Frame } from "./code-light";
+import { type Corner, codeLight, type Frame, RING } from "./code-light";
+import type { Hand, Spin } from "./demos";
 import { CORNERS, type Figure } from "./figures";
 import "./backdrop.css";
 
@@ -54,8 +57,8 @@ export function Backdrop() {
     const sets = living ? CORNERS : CORNERS.map((c) => c.slice(0, 1));
     const cast = sets.flat();
     const corners = sets.map((set, k): Corner => {
-      const now = k * set.length;
-      return { now, next: now, turning: 0, age: 0, nextAge: 0, spin: [0, 0], grow: 1 };
+      const now = k * set.length + Math.floor(Math.random() * set.length); // another four on every visit
+      return { now, next: now, turning: 0, age: 0, nextAge: 0, spin: [0, 0], grow: 1, hand: [0, 0, 0, 0], from: [0, 0, 0] };
     });
     const clock = () => (Date.now() / 1000) % 86_400;
     let desk: ReturnType<typeof codeLight> = null;
@@ -76,41 +79,72 @@ export function Backdrop() {
     let rested: ReturnType<typeof setTimeout> | undefined;
 
     let over: [number, number] | undefined; // where the mouse is, unless it is on something solid
+    let grab: { corner: number; far: number } | undefined; // the figure being dragged
+    const pushed = sets.map(() => ({ at: [0, 0] as Spin, speed: [0, 0] as Spin })); // how far each has been spun by hand
     let due = performance.now() + STAND_MS;
     let turns = 0;
     let named = "";
-    const change = (k: number) => {
+    /** Someone is signing in: the figures leave them in peace. */
+    const busy = () => Boolean(document.querySelector("main form"));
+    const under = (x: number, y: number) => desk?.around(x, y).find(({ at }) => Math.hypot(...at) < 1.4);
+    const change = (k: number, from: Corner["from"] = [0, 0, 0], wait = 0) => {
       const [c, set] = [corners[k], sets[k]];
       if (!c || !set || c.turning) return;
-      Object.assign(c, { next: k * set.length + ((c.now + 1) % set.length), turning: 0.001, nextAge: 0 });
+      Object.assign(c, { next: k * set.length + ((c.now + 1) % set.length), turning: 0.001 - wait / TURN_S, nextAge: -wait, from });
       due = performance.now() + STAND_MS;
     };
     const act = (now: number, dt: number) => {
-      const busy = document.querySelector("main form"); // someone is signing in: no changes now
-      const hit = over && !busy ? desk?.find(...over) : undefined;
+      const quiet = busy();
+      const hit = over && !quiet ? under(...over) : undefined;
       for (const [k, c] of corners.entries()) {
         c.age += dt;
         c.nextAge += dt;
         if (c.turning) c.turning += dt / TURN_S;
         if (c.turning >= 1) Object.assign(c, { now: c.next, age: c.nextAge, turning: 0 });
-        const mine = hit?.corner === k ? hit : undefined;
-        c.spin[0] += ((mine?.px ?? 0) * 0.75 - c.spin[0]) * 0.18;
-        c.spin[1] += ((mine?.py ?? 0) * 0.4 - c.spin[1]) * 0.18;
+        const mine = hit?.corner === k ? hit.at : undefined;
+        const held = grab?.corner === k;
+        // the hand takes over softly, and lets go softly
+        const hold = c.hand[2] + ((mine && !held && !c.turning ? 1 : 0) - c.hand[2]) * 0.2;
+        const pull = c.hand[2] < 0.05 ? 1 : 0.45;
+        const at = mine ?? c.hand;
+        c.hand = [
+          c.hand[0] + (at[0] - c.hand[0]) * pull,
+          c.hand[1] + (at[1] - c.hand[1]) * pull,
+          hold,
+          (now - moved) / 1000,
+        ] satisfies Hand;
         c.grow += ((mine ? 1.08 : 1) - c.grow) * 0.2;
+        // spun by hand: it runs on, slows down, and settles facing the front again
+        const push = pushed[k];
+        if (!push) continue;
+        for (const i of [0, 1] as const) {
+          if (!held) {
+            push.at[i] += push.speed[i];
+            push.speed[i] *= 0.95;
+            const home = i ? 0 : Math.round(push.at[0] / (2 * Math.PI)) * 2 * Math.PI;
+            if (Math.abs(push.speed[i]) < 0.03) push.at[i] += (home - push.at[i]) * 0.06;
+          }
+          c.spin[i] = push.at[i] + (i ? -0.3 : 0.45) * c.hand[i] * c.hand[2]; // and it leans towards the mouse
+        }
       }
-      if (busy || hit) due = Math.max(due, now + STAND_MS / 3);
-      for (let i = 0; now > due && i < TURNS.length; i++) {
-        const k = TURNS[turns++ % TURNS.length] ?? 0;
-        if ((desk?.seen[k] ?? 0) > 0.5) change(k);
+      if (quiet || hit) due = Math.max(due, now + STAND_MS / 3);
+      if (now > due) {
+        const seen = desk?.around(0, 0).map((f) => f.corner) ?? [];
+        const k = [0, 1, 2, 3].map((i) => TURNS[(turns + i) % 4] ?? 0).find((n) => seen.includes(n));
+        turns = k === undefined ? turns : TURNS.indexOf(k) + 1;
+        if (k !== undefined) change(k);
       }
       const c = hit && corners[hit.corner];
       const figure = c && cast[c.turning ? c.next : c.now];
+      document.body.style.cursor = grab ? "grabbing" : figure ? "pointer" : "";
+      document.body.style.userSelect = figure ? "none" : ""; // dragging a figure must not select the title
       if (named === (figure?.name ?? "")) return;
       named = figure?.name ?? "";
-      document.body.style.cursor = figure ? "pointer" : "";
-      setNote((was) =>
-        hit && figure ? { figure, x: hit.x, y: hit.y, above: hit.corner % 2 === 1, on: true } : was && { ...was, on: false },
-      );
+      setNote((was) => {
+        if (!hit || !figure) return was && { ...was, on: false };
+        const above = hit.corner % 2 === 1;
+        return { figure, x: hit.x, y: hit.y + hit.size * (above ? -1.6 : 1.45), above, on: true };
+      });
     };
 
     const paint = (now: number, code = true) => {
@@ -151,6 +185,15 @@ export function Backdrop() {
       rested = setTimeout(() => paint(performance.now()), 160);
     };
     const onMove = (e: PointerEvent) => {
+      if (!e.buttons) grab = undefined; // let go outside the window
+      const push = grab && pushed[grab.corner];
+      const size = grab && desk?.around(0, 0).find((f) => f.corner === grab?.corner)?.size;
+      if (grab && push && size) {
+        const by = [-(e.clientX - pointer[0]) / size, (e.clientY - pointer[1]) / size] as const;
+        grab.far += Math.hypot(...by);
+        push.speed = [by[0], by[1] * 0.6];
+        push.at = [push.at[0] + by[0], Math.min(1, Math.max(-1, push.at[1] + push.speed[1]))];
+      }
       moved = performance.now();
       pointer = [e.clientX, e.clientY];
       over = e.pointerType === "mouse" && !(e.target as Element).closest?.(SOLID) ? pointer : undefined;
@@ -159,20 +202,34 @@ export function Backdrop() {
     const onLeave = () => {
       over = undefined;
     };
+    const onDown = (e: PointerEvent) => {
+      const hit = e.pointerType === "mouse" && e.button === 0 && over && !busy() ? under(...over) : undefined;
+      if (hit) grab = { corner: hit.corner, far: 0 };
+    };
+    const onUp = () => {
+      const dragged = (grab?.far ?? 0) > 0.08;
+      const push = grab && pushed[grab.corner];
+      if (push && performance.now() - moved > 80) push.speed = [0, 0]; // held still before letting go: no throw
+      setTimeout(() => {
+        if (dragged) grab = undefined;
+      }); // after the click that follows, so a drag doesn't count as one
+      if (!dragged) grab = undefined;
+    };
+    const ring = (x: number, y: number, kind: PulseKind) => {
+      if (pulses && !held) wave = { x, y, age: 0, color: PULSE_COLORS[resolved][kind], from: performance.now() };
+    };
     const onClick = (e: MouseEvent) => {
-      const hit = (e.target as Element).closest(SOLID) ? undefined : desk?.find(e.clientX, e.clientY);
-      if (hit && !document.querySelector("main form")) change(hit.corner);
+      if (grab || busy() || (e.target as Element).closest(SOLID)) return;
+      const all = desk?.around(e.clientX, e.clientY) ?? [];
+      const hit = under(e.clientX, e.clientY);
+      // on a figure: that one, outwards from the click. On the bare desk: a ring, and each figure changes as it gets there
+      if (!hit) ring(e.clientX, e.clientY, "open");
+      for (const { corner, at, size } of hit ? [hit] : all)
+        change(corner, [...at, 1], hit ? 0 : Math.max(0, Math.hypot(...at) - 1.6) * (size / RING));
     };
     const onPulse = (e: Event) => {
       const { rect, kind } = (e as CustomEvent<{ rect: DOMRect; kind: PulseKind }>).detail;
-      if (pulses && !held)
-        wave = {
-          x: rect.x + rect.width / 2,
-          y: rect.y + rect.height / 2,
-          age: 0,
-          color: PULSE_COLORS[resolved][kind],
-          from: performance.now(),
-        };
+      ring(rect.x + rect.width / 2, rect.y + rect.height / 2, kind);
     };
 
     let live = true;
@@ -194,7 +251,12 @@ export function Backdrop() {
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener(PULSE_EVENT, onPulse);
     if (held) window.addEventListener("scroll", once, { passive: true });
-    if (living) window.addEventListener("click", onClick);
+    if (living) {
+      window.addEventListener("click", onClick);
+      window.addEventListener("pointerdown", onDown);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+    }
     document.documentElement.addEventListener("pointerleave", onLeave);
     return () => {
       live = false;
@@ -206,8 +268,11 @@ export function Backdrop() {
       window.removeEventListener(PULSE_EVENT, onPulse);
       window.removeEventListener("scroll", once);
       window.removeEventListener("click", onClick);
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
       document.documentElement.removeEventListener("pointerleave", onLeave);
-      document.body.style.cursor = "";
+      document.body.style.cursor = document.body.style.userSelect = "";
       setNote(undefined);
     };
   }, [still, resolved, palette, strength, pulses, signIn]);
@@ -226,6 +291,7 @@ export function Backdrop() {
         >
           <b>{note.figure.name}</b>
           {note.figure.says}
+          <i>{note.figure.play}</i>
         </p>
       )}
     </>

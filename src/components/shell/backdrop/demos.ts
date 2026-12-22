@@ -3,6 +3,19 @@
  * Each returns numbers for the shader, four at a time.
  */
 type V3 = [number, number, number];
+export type Spin = [yaw: number, tilt: number];
+/** The mouse on a figure: where (about -1.4 to 1.4, up is plus), how much it is in charge (0 to 1), seconds since it moved. */
+export type Hand = [x: number, y: number, hold: number, still: number];
+const NONE: Hand = [0, 0, 0, 0];
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+/** Sliding across a figure runs its clock from 0 to `span` seconds. */
+export const slide = (t: number, [x, , hold]: Hand, span: number) => mix(t, clamp((x + 1.25) / 2.5) * span, hold);
+/** From the page to the figure's own directions: the same as `turn` in figures.ts. */
+function turn([x, y, z]: V3, tilt: number, yaw: number): V3 {
+  const [c, s, C, S] = [Math.cos(tilt), Math.sin(tilt), Math.cos(yaw), Math.sin(yaw)];
+  const [up, out] = [c * y + s * z, c * z - s * y];
+  return [C * x + S * out, up, C * out - S * x];
+}
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 const ease = (x: number) => clamp(x) ** 2 * (3 - 2 * clamp(x));
 
@@ -34,14 +47,10 @@ export function bars(t: number): number[] {
 
 /* ── maths ── (the same surface as `loss` in figures.ts) */
 export const loss = (x: number, z: number) => 0.62 * Math.cos(1.9 * x + 0.5) * Math.cos(1.7 * z - 0.4) + 0.16 * (x * x + z * z) - 0.35;
-const PATHS = [
-  [-0.35, 0.3],
-  [1.3, -1.2],
-  [-1.3, 1.25],
-  [0.1, 1.3],
-].map(([x = 0, z = 0]) => {
+/** Let go at x, z: where the ball is after each 1/26 s. */
+function roll(x: number, z: number, steps: number) {
   let [vx, vz] = [0, 0];
-  return Array.from({ length: 140 }, (): V3 => {
+  return Array.from({ length: steps }, (): V3 => {
     const e = 0.01;
     vx = vx * 0.93 - ((loss(x + e, z) - loss(x - e, z)) / (2 * e)) * 0.006;
     vz = vz * 0.93 - ((loss(x, z + e) - loss(x, z - e)) / (2 * e)) * 0.006;
@@ -49,11 +58,27 @@ const PATHS = [
     z += vz;
     return [x, loss(x, z), z];
   });
-});
-/** Where the ball is: x, height, z. */
-export function descent(t: number): number[] {
+}
+const PATHS = [
+  [-0.35, 0.3],
+  [1.3, -1.2],
+  [-1.3, 1.25],
+  [0.1, 1.3],
+].map(([x = 0, z = 0]) => roll(x, z, 140));
+/** Where the ball is: x, height, z. Under the mouse while it moves, and let go once it rests. */
+export function descent(t: number, spin: Spin = [0, 0], [hx, hy, hold, still] = NONE): number[] {
   const path = PATHS[Math.floor(t / 7) % PATHS.length] as V3[];
-  return [...(path[Math.min(path.length - 1, Math.max(0, Math.floor((t % 7) * 26 - 12)))] as V3), 0];
+  const [x, y, z] = path[Math.min(path.length - 1, Math.max(0, Math.floor((t % 7) * 26 - 12)))] as V3;
+  if (hold < 0.01) return [x, y, z, 0];
+  const [tilt, yaw] = [0.62 + spin[1], (t - still) * 0.16 + spin[0]];
+  const [o, d] = [turn([hx, hy, 3], tilt, yaw), turn([0, 0, -1], tilt, yaw)];
+  let far = 1.2; // follow the line of sight down to the hill
+  while (far < 5 && o[1] + d[1] * far > loss(o[0] + d[0] * far, o[2] + d[2] * far)) far += 0.03;
+  const edge = (n: number) => Math.min(1.35, Math.max(-1.35, n));
+  const fall = roll(edge(o[0] + d[0] * far), edge(o[2] + d[2] * far), 1 + Math.min(140, Math.max(0, Math.floor((still - 0.35) * 26))));
+  const [hereX, , hereZ] = fall.at(-1) as V3;
+  const [px, pz] = [mix(x, hereX, hold), mix(z, hereZ, hold)];
+  return [px, loss(px, pz), pz, 0];
 }
 
 /* ── AI and CS: dots joined by lines ── */
@@ -103,10 +128,11 @@ function place(
   ];
 }
 
-/** Each pass lights another mix of inputs, then sweeps to the right. */
-export function network(t: number, yaw = 0) {
+/** Each pass lights another mix of inputs, then sweeps to the right. With the mouse on it: only the input beside the mouse. */
+export function network(t: number, yaw = 0, [, hy, hold] = NONE) {
   const [pass, f] = [Math.floor(t / 3.2), t % 3.2];
-  const on = (i: number) => ((pass * 7 + i * 5) % 3 ? 1 : 0);
+  const mine = hold > 0.5 ? Math.min(2, Math.max(0, Math.round(1 - hy / 0.72))) : -1;
+  const on = (i: number) => (mine < 0 ? ((pass * 7 + i * 5) % 3 ? 1 : 0) : i > 2 || i === mine ? 1 : 0);
   const glow = (from: number) => ease((f - from) / 0.25) * ease((from + 0.9 - f) / 0.5);
   return place(
     NET,
@@ -116,10 +142,10 @@ export function network(t: number, yaw = 0) {
   );
 }
 
-/** Root, child, leaf; another leaf each time. */
-export function tree(t: number, yaw = 0) {
+/** Root, child, leaf; another leaf each time, or the one under the mouse. */
+export function tree(t: number, yaw = 0, [hx, , hold] = NONE) {
   const [lap, g] = [Math.floor(t / 4.4), t % 4.4];
-  const leaf = 3 + ((lap * 3) % 4);
+  const leaf = hold > 0.5 ? 3 + Math.min(3, Math.max(0, Math.round(hx / 0.8 + 1.5))) : 3 + ((lap * 3) % 4);
   const path = [0, leaf < 5 ? 1 : 2, leaf];
   const fade = ease((4.2 - g) / 0.6);
   return place(
@@ -165,14 +191,18 @@ const ROUNDS = [
   }
   return rounds;
 });
-export function kmeans(t: number) {
+export function kmeans(t: number, [hx, hy, hold] = NONE) {
   const rounds = ROUNDS[Math.floor(t / 12) % 2] as number[][][];
   const u = Math.max(0, (t % 12) / 1.3 - 0.8);
   const n = Math.min(rounds.length - 2, Math.floor(u));
   const [from, to] = [rounds[n] as number[][], rounds[n + 1] as number[][]];
   const f = ease((u - n) * 1.8);
-  const centres = from.map((c, k) => c.map((x, i) => x + ((to[k]?.[i] ?? x) - x) * f));
-  const team = POINTS.map((p) => nearest(p, from));
+  const centres = from.map((c, k) => {
+    const [x = 0, y = 0] = c.map((v, i) => mix(v, to[k]?.[i] ?? v, f));
+    const pull = hold * Math.exp(-2.2 * ((x - hx) ** 2 + (y - hy) ** 2)); // the mouse is a magnet: strongest on the nearest one
+    return [mix(x, hx, pull), mix(y, hy, pull)];
+  });
+  const team = POINTS.map((p) => nearest(p, hold > 0.01 ? centres : from));
   const before = POINTS.map((p) => nearest(p, rounds[Math.max(0, n - 1)] as number[][]));
   return [
     ...POINTS.flatMap((p, i) => [...p, 0, team[i] === before[i] ? 0 : 1 - f]), // lit when it has just changed groups
@@ -256,11 +286,13 @@ function onGlobe(lat: number, lon: number): V3 {
   const [a, b] = [(lat * Math.PI) / 180, (lon * Math.PI) / 180];
   return [Math.cos(a) * Math.sin(b), Math.sin(a), Math.cos(a) * Math.cos(b)];
 }
-/** Three messages under way: from, how far (0 to 2: out, then the trail follows), to. */
-export function routes(t: number) {
+/** Three messages under way: from, how far (0 to 2: out, then the trail follows), to. To the place under the mouse, if it is on one. */
+export function routes(t: number, spin: Spin = [0, 0], [hx, hy, hold] = NONE) {
+  const front = 1.32 - hx * hx - hy * hy;
+  const place = hold > 0.5 && front > 0 && turn([hx, hy, Math.sqrt(front)], 0.3 + spin[1], 0.62 + t * 0.075 + spin[0]);
   return [0, 1, 2].flatMap((i) => {
     const u = t / 3.6 + i / 3;
-    const [from, to] = [HOME, CITIES[(Math.floor(u) * 3 + i * 2) % CITIES.length] as V3];
+    const [from, to] = [HOME, place ? (place.map((n) => n / 1.149) as V3) : (CITIES[(Math.floor(u) * 3 + i * 2) % CITIES.length] as V3)];
     return [...from, (u % 1) * 2, ...to, 0];
   });
 }
