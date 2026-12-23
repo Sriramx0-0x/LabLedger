@@ -185,7 +185,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
           <h1 className="gilt break-words leading-[0.95] font-bold tracking-[-0.03em] text-ink" style={{ fontSize: nameSize }}>
             Hi {first}
           </h1>
-          <p className="mt-4 text-[0.9375rem] text-ink-2">
+          <p className="mt-4 w-fit text-[0.9375rem] text-ink-2">
             {STREAM_LABEL[section.stream]} {section.name}, batch {student.batch.number}, {YEAR_LABEL(section.year)}
           </p>
           {/* the dock: your account (profile, settings, log out), calendar and reminders in one bar.

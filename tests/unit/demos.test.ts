@@ -13,10 +13,17 @@ import {
   slide,
   tree,
 } from "@/components/shell/backdrop/demos";
-import { CORNERS } from "@/components/shell/backdrop/figures";
+import { CORNERS, playground } from "@/components/shell/backdrop/figures";
 
 /** The figures behind every page must show what they claim to: a real sort, a real descent. */
 describe("desk figures", () => {
+  it("can be played with at sign-in and on the student dashboard, never beside the code editor or for teachers", () => {
+    expect(playground("/login")).toBe("sign-in");
+    expect(playground("/student")).toBe("dashboard");
+    for (const path of ["/student/code/1", "/student/profile", "/scan/x", "/teacher", "/teacher/bcs103/1"])
+      expect(playground(path)).toBeUndefined();
+  });
+
   it("the bars end up in order, and are never fewer or more than the same eight", () => {
     const heights = (t: number) => bars(t).filter((_, i) => i % 4 === 1);
     const inOrder = heights(0.62 * 30);

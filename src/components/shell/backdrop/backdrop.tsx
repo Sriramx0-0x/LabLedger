@@ -4,11 +4,12 @@
  * It lives in the root layout, so it stays put while pages change.
  *   lamp    follows the pointer, and wanders by itself when the pointer rests. It lights the code (code-light.ts)
  *           and the gold (.gilt titles, the books) at the same spot
- *   living  sign-in only: the figures turn into new ones, one corner at a time. Point at one to play with it, drag it
- *           to spin it, click it to change it; a click on the bare desk changes all four. Everywhere else they stay
- *           as they are, so nothing pulls the eye away from marks or code
- *   wave    a check-in, a new QR code or an opened book ("ll:pulse" events), or a click on the bare desk at sign-in,
- *           sends a ring through the letters
+ *   living  sign-in and the student dashboard: point at a figure to play with it, drag it to spin it, click it to
+ *           change it; a click on the bare desk changes them all. At sign-in they also change by themselves, one corner
+ *           at a time; on the dashboard only when asked. Everywhere else they stay as they are, so nothing pulls the
+ *           eye away from marks or code
+ *   wave    a check-in, a new QR code or an opened book ("ll:pulse" events), or a click on the bare desk where the
+ *           figures are living, sends a ring through the letters
  *   held    paused, reduced motion, or no graphics chip: nothing moves by itself; the lamp still follows the pointer
  */
 import { usePathname } from "next/navigation";
@@ -18,7 +19,7 @@ import { probeWebGL } from "../../three/use-3d";
 import { useAppearance } from "../appearance-provider";
 import { type Corner, codeLight, type Frame, RING } from "./code-light";
 import type { Hand, Spin } from "./demos";
-import { CORNERS, type Figure } from "./figures";
+import { CORNERS, type Figure, playground } from "./figures";
 import "./backdrop.css";
 
 const GLARE: Record<Strength, number> = { QUIET: 0.55, NORMAL: 1, VIVID: 1.35 };
@@ -32,7 +33,9 @@ const STAND_MS = 6000; // between two changes
 const TURN_S = 1.6;
 const TURNS = [0, 3, 1, 2]; // the order in which the corners change
 /** What a click on the desk is not meant for. */
-const SOLID = "a, button, input, label, form, [data-book], [role=dialog]";
+const SOLID = 'a, button, input, label, form, [data-book], [role=dialog], main [class*="bg-paper-light"]';
+/** While one of these is open, the figures leave people in peace: signing in, a pop-up, a menu. */
+const BUSY = { "sign-in": "main form", dashboard: "[role=dialog], [role=alertdialog], [role=menu], [role=listbox]" };
 /** Text that stands on the bare desk: the code fades out around it. */
 const BARE_TEXT = "main :is(h1, h2, p, figcaption, [data-quiet])";
 const CARDS = 'main :is([class*="bg-paper-light"], .cm-editor), [data-book]';
@@ -40,11 +43,12 @@ const CARDS = 'main :is([class*="bg-paper-light"], .cm-editor), [data-book]';
 export function Backdrop() {
   const { appearance, resolved, reducedMotion, paused } = useAppearance();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const signIn = usePathname() === "/login";
+  const play = playground(usePathname());
+  const signIn = play === "sign-in";
   const calm = useRef(0);
   calm.current = signIn ? 0 : 1;
   const still = reducedMotion || paused;
-  const [note, setNote] = useState<{ figure: Figure; x: number; y: number; above: boolean; on: boolean }>();
+  const [note, setNote] = useState<{ figure: Figure; x: number; y: number; above: boolean; beside: boolean; on: boolean }>();
   const { palette, strength, pulses } = appearance;
 
   useEffect(() => {
@@ -53,7 +57,8 @@ export function Backdrop() {
     const look = { ink: PALETTE_COLORS[palette][resolved][0], ...LAMP[resolved], glare: GLARE[strength] };
     const software = probeWebGL().software;
     const held = still || software;
-    const living = signIn && !held;
+    // a touch screen has no pointer to play with, so there the dashboard stays as calm as any other page
+    const living = !held && (signIn || (play === "dashboard" && matchMedia("(hover: hover)").matches));
     const sets = living ? CORNERS : CORNERS.map((c) => c.slice(0, 1));
     const cast = sets.flat();
     const corners = sets.map((set, k): Corner => {
@@ -84,8 +89,8 @@ export function Backdrop() {
     let due = performance.now() + STAND_MS;
     let turns = 0;
     let named = "";
-    /** Someone is signing in: the figures leave them in peace. */
-    const busy = () => Boolean(document.querySelector("main form"));
+    const busy = () => Boolean(play && document.querySelector(BUSY[play]));
+    let closing = false; // this press closes a pop-up: its click is not for the desk
     const under = (x: number, y: number) => desk?.around(x, y).find(({ at }) => Math.hypot(...at) < 1.4);
     const change = (k: number, from: Corner["from"] = [0, 0, 0], wait = 0) => {
       const [c, set] = [corners[k], sets[k]];
@@ -128,7 +133,7 @@ export function Backdrop() {
         }
       }
       if (quiet || hit) due = Math.max(due, now + STAND_MS / 3);
-      if (now > due) {
+      if (signIn && now > due) {
         const seen = desk?.around(0, 0).map((f) => f.corner) ?? [];
         const k = [0, 1, 2, 3].map((i) => TURNS[(turns + i) % 4] ?? 0).find((n) => seen.includes(n));
         turns = k === undefined ? turns : TURNS.indexOf(k) + 1;
@@ -143,7 +148,9 @@ export function Backdrop() {
       setNote((was) => {
         if (!hit || !figure) return was && { ...was, on: false };
         const above = hit.corner % 2 === 1;
-        return { figure, x: hit.x, y: hit.y + hit.size * (above ? -1.6 : 1.45), above, on: true };
+        // beside the greeting the note goes to the left: below, it would cover the marks
+        if (desk?.beside) return { figure, x: hit.x - hit.size * 1.3, y: hit.y - hit.size * 0.7, above: false, beside: true, on: true };
+        return { figure, x: hit.x, y: hit.y + hit.size * (above ? -1.6 : 1.45), above, beside: false, on: true };
       });
     };
 
@@ -203,6 +210,7 @@ export function Backdrop() {
       over = undefined;
     };
     const onDown = (e: PointerEvent) => {
+      closing = busy();
       const hit = e.pointerType === "mouse" && e.button === 0 && over && !busy() ? under(...over) : undefined;
       if (hit) grab = { corner: hit.corner, far: 0 };
     };
@@ -219,7 +227,8 @@ export function Backdrop() {
       if (pulses && !held) wave = { x, y, age: 0, color: PULSE_COLORS[resolved][kind], from: performance.now() };
     };
     const onClick = (e: MouseEvent) => {
-      if (grab || busy() || (e.target as Element).closest(SOLID)) return;
+      if (grab || closing || busy() || (e.target as Element).closest(SOLID)) return;
+      if (!signIn && !getSelection()?.isCollapsed) return; // the end of selecting text
       const all = desk?.around(e.clientX, e.clientY) ?? [];
       const hit = under(e.clientX, e.clientY);
       // on a figure: that one, outwards from the click. On the bare desk: a ring, and each figure changes as it gets there
@@ -236,7 +245,7 @@ export function Backdrop() {
     let resized: ReturnType<typeof setTimeout> | undefined;
     const face = getComputedStyle(el).fontFamily;
     const build = () => {
-      desk = codeLight(el, face, look, software ? 1 : Math.min(2, window.devicePixelRatio), cast);
+      desk = codeLight(el, face, look, software ? 1 : Math.min(2, window.devicePixelRatio), cast, play === "dashboard");
       if (held) once();
     };
     const size = new ResizeObserver(() => {
@@ -253,7 +262,7 @@ export function Backdrop() {
     if (held) window.addEventListener("scroll", once, { passive: true });
     if (living) {
       window.addEventListener("click", onClick);
-      window.addEventListener("pointerdown", onDown);
+      window.addEventListener("pointerdown", onDown, true); // before a pop-up hears it and closes
       window.addEventListener("pointerup", onUp);
       window.addEventListener("pointercancel", onUp);
     }
@@ -268,14 +277,14 @@ export function Backdrop() {
       window.removeEventListener(PULSE_EVENT, onPulse);
       window.removeEventListener("scroll", once);
       window.removeEventListener("click", onClick);
-      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
       document.documentElement.removeEventListener("pointerleave", onLeave);
       document.body.style.cursor = document.body.style.userSelect = "";
       setNote(undefined);
     };
-  }, [still, resolved, palette, strength, pulses, signIn]);
+  }, [still, resolved, palette, strength, pulses, signIn, play]);
 
   return (
     <>
@@ -287,6 +296,7 @@ export function Backdrop() {
           className="desk-note"
           data-on={note.on || undefined}
           data-above={note.above || undefined}
+          data-beside={note.beside || undefined}
           style={{ left: note.x, top: note.y }}
         >
           <b>{note.figure.name}</b>

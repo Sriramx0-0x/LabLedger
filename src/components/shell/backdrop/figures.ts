@@ -179,6 +179,12 @@ const PYRAMID: Figure = {
  float fresh=n>0&&cycle<13.?exp(-3.*mod(cycle,2.6))*(1.-hand.z):0.;float light=max(0.,dot(m,s));return vec3(.2+1.05*light*light+.5*max(0.,dot(m,w))*fall+.4*fresh,max(fresh,smoothstep(.8,.95,p.y)),1.);`,
 };
 
+/** Where the figures can be played with. Everywhere else, the code editor above all, they stay as they are. */
+export function playground(path: string): "sign-in" | "dashboard" | undefined {
+  if (path === "/login") return "sign-in";
+  if (path === "/student") return "dashboard";
+}
+
 /** Top left, bottom left, top right, bottom right. On a phone only the second (below the books) and the fourth (above). */
 export const CORNERS: Figure[][] = [
   [GRADIENT_DESCENT, DONUT, MANDELBROT],

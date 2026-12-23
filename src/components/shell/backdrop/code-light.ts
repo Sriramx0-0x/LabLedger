@@ -74,7 +74,7 @@ export type Frame = {
 const rgb = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255);
 
 /** Prepares the canvas for its current size and look; null without WebGL 2 (the leather alone is fine too). */
-export function codeLight(canvas: HTMLCanvasElement, font: string, look: Look, dpr: number, cast: Figure[]) {
+export function codeLight(canvas: HTMLCanvasElement, font: string, look: Look, dpr: number, cast: Figure[], dashboard = false) {
   const gl = canvas.getContext("webgl2", { antialias: false, depth: false, powerPreference: "low-power" });
   if (!gl) return null;
   let texels = 0;
@@ -170,8 +170,12 @@ export function codeLight(canvas: HTMLCanvasElement, font: string, look: Look, d
 
   // where the figures stand, and how big: the four corners, or on a phone above and below the books
   const size = Math.min(height * 0.142, width * 0.088);
-  const pose =
-    width > 900
+  // The dashboard's cards take the corners on all but wide screens. There, one figure stands beside the greeting.
+  const edge = Math.max(0, (width - 1152) / 2) + 32; // where the cards begin
+  const beside = dashboard && width > 900 && width * 0.13 + size * 0.96 > edge;
+  const pose = beside
+    ? [-999, 0, 1, -999, 0, 1, (width + 555) / 2, 190, Math.min(size, 100), -999, 0, 1]
+    : width > 900
       ? [
           [0.13, 0.27, 0.8],
           [0.125, 0.765, 1.05],
@@ -282,5 +286,5 @@ export function codeLight(canvas: HTMLCanvasElement, font: string, look: Look, d
     gl.uniform3fv(print.at("waveColor"), rgb(wave?.color ?? "#000000"));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
-  return { draw, around };
+  return { draw, around, beside };
 }

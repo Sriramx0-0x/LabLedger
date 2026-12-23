@@ -84,6 +84,9 @@
 .desk-note[data-above] {
   translate: -50% -100%;
 }
+.desk-note[data-beside] {
+  translate: -100% -50%;
+}
 .desk-note[data-on] {
   opacity: 1;
 }
